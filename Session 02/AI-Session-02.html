@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الجلسة 2 — الـ Attention والـ Transformer</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#16213e; --red:#e94560; --soft:#f4f6fb; --line:#dfe3ee; }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Kufi Arabic", sans-serif; color:#1d2333; line-height:1.9; font-size:13.5px; margin:0; background:#fff; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px; }
+  header { background: var(--navy); color:#fff; border-radius:14px; padding:26px 28px; margin-bottom:22px; }
+  header .tag { display:inline-block; background:var(--red); color:#fff; padding:2px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+  header h1 { margin:10px 0 4px; font-size:26px; line-height:1.5; }
+  header p { margin:0; opacity:.85; font-size:13px; }
+  h2 { color: var(--navy); font-size:19px; border-right:5px solid var(--red); padding-right:10px; margin:28px 0 10px; page-break-after: avoid; }
+  h2 .min { color: var(--red); font-size:12.5px; font-weight:600; margin-right:6px; }
+  h3 { color: var(--navy); font-size:15px; margin:16px 0 6px; }
+  .box { background: var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; page-break-inside: avoid; }
+  .box.red { border-right:4px solid var(--red); }
+  .box.navy { border-right:4px solid var(--navy); }
+  .box b.t { color: var(--red); }
+  pre { direction:ltr; text-align:left; background:#0f1629; color:#e8ecf6; border-radius:10px; padding:14px 16px; font-size:11.5px; line-height:1.6; overflow-x:auto; font-family: Consolas, "DejaVu Sans Mono", monospace; page-break-inside: avoid; white-space: pre-wrap; }
+  pre .c { color:#7f8db3; }
+  code { direction:ltr; unicode-bidi: embed; background:#eef1f8; padding:1px 6px; border-radius:5px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; page-break-inside: avoid; }
+  th { background:var(--navy); color:#fff; padding:7px 10px; text-align:right; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fafbfe; }
+  ul, ol { padding-right: 22px; margin:6px 0; }
+  li { margin:3px 0; }
+  .agenda td:first-child { width:70px; color:var(--red); font-weight:700; }
+  .diagram { margin:10px 0; page-break-inside: avoid; }
+  .check li { list-style:none; }
+  .check li::before { content:"☐ "; color: var(--red); }
+  footer { margin-top:30px; text-align:center; color:#8a93a8; font-size:11px; border-top:1px solid var(--line); padding-top:10px; }
+  .ltr { direction:ltr; unicode-bidi: embed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">مسار AI Engineer · المرحلة 1 · الجلسة 2</span>
+  <h1>الـ Attention والـ Transformer من جوه<br>إزاي الموديل "بيفتكر" السياق</h1>
+  <p>60 دقيقة · محتاج: Python + numpy (<span class="ltr">pip install numpy</span>)</p>
+</header>
+
+<div class="box navy">
+  <b>هتطلع من الجلسة دي بـ:</b>
+  <ul>
+    <li>تفهم الـ <b>Attention</b> بـ Query وKey وValue، من غير رموز رياضة مرعبة.</li>
+    <li>تكتب self-attention كامل في numpy في 30 سطر، وتشوف بعينك مين بيبص على مين.</li>
+    <li>تعرف مكونات الـ Transformer block وليه بنكدّس منه عشرات الطبقات.</li>
+    <li>تربط ده بحاجات بتأثر على شغلك: تكلفة الـ context الطويل، والـ KV cache، وليه مكان المعلومة في الـ prompt بيفرق.</li>
+  </ul>
+</div>
+
+<table class="agenda">
+  <tr><th>الوقت</th><th>الجزء</th></tr>
+  <tr><td>5 د</td><td>1. مراجعة: ليه الـ Bigram مش كفاية</td></tr>
+  <tr><td>12 د</td><td>2. فكرة الـ Attention: Query وKey وValue</td></tr>
+  <tr><td>10 د</td><td>3. تجربة: نصمم attention بإيدينا</td></tr>
+  <tr><td>15 د</td><td>4. Self-attention كامل في numpy</td></tr>
+  <tr><td>13 د</td><td>5. الـ Transformer block كامل</td></tr>
+  <tr><td>5 د</td><td>6. ليه ده يهمك في الشغل + الواجب</td></tr>
+</table>
+
+<h2>1. مراجعة: ليه الـ Bigram مش كفاية <span class="min">5 دقايق</span></h2>
+<p>في الجلسة اللي فاتت الموديل كان بيبص على حرف واحد بس. خد الجملة دي:</p>
+<div class="box">"العميل عايز <b>ايفون</b> وبيسأل عن <b>سعره</b>"</div>
+<p>علشان تفهم "سعره" يعني سعر إيه، لازم ترجع لكلمة "ايفون" اللي قبلها بـ 3 كلمات. الـ Bigram مستحيل يعمل كده. محتاجين آلية تخلّي كل كلمة <b>تختار</b> هي محتاجة تبص على أنهي كلمات قبلها. الآلية دي اسمها <b>Attention</b>.</p>
+
+<h2>2. فكرة الـ Attention: Query وKey وValue <span class="min">12 دقيقة</span></h2>
+
+<p>تخيّل إنك في المحل وبتدوّر على حاجة في الدرج:</p>
+<table>
+  <tr><th>المفهوم</th><th>السؤال اللي بيجاوبه</th><th>مثال المحل</th></tr>
+  <tr><td><b>Query</b> (Q)</td><td>أنا بدوّر على إيه؟</td><td>عميل جاي يقول: "عايز حاجة تشحن الايفون"</td></tr>
+  <tr><td><b>Key</b> (K)</td><td>أنا عندي إيه؟ (اليافطة اللي على كل حاجة)</td><td>كل علبة عليها ليبل: "شاحن"، "جراب"، "سماعة"</td></tr>
+  <tr><td><b>Value</b> (V)</td><td>لو اخترتني، هديك إيه؟</td><td>المحتوى الفعلي جوه العلبة</td></tr>
+</table>
+
+<p>كل توكن بيطلّع الـ 3 حاجات دول. وبعدين:</p>
+<ol>
+  <li>نقارن الـ Query بتاع التوكن بالـ Key بتاع كل توكن قبله (عن طريق dot product). كل ما يتطابقوا أكتر، الدرجة بتعلى.</li>
+  <li>نحوّل الدرجات لنِسب مجموعها 100% (عن طريق <b>softmax</b>).</li>
+  <li>التوكن ياخد <b>خليط</b> من الـ Values بالنسب دي.</li>
+</ol>
+
+<div class="box red"><b class="t">المعادلة كلها في سطر:</b>
+<div class="ltr" style="text-align:center;font-size:15px;margin-top:6px">Attention(Q, K, V) = softmax( Q·Kᵀ / √d ) · V</div>
+القسمة على √d بس عشان الأرقام متكبرش أوي وتخلّي الـ softmax يختار حاجة واحدة بس.</div>
+
+<h2>3. تجربة: نصمم attention بإيدينا <span class="min">10 دقايق</span></h2>
+<p>قبل ما الموديل يتعلم لوحده، تعالى نعمل إحنا الـ Q والـ K بحيث "سعره" تدوّر على منتج، و"ايفون" تعلن إنها منتج.</p>
+
+<pre><span class="c"># attention_by_hand.py</span>
+import numpy as np
+
+<span class="c"># كل توكن موصوف بـ 3 خصائص: [منتج؟ , فعل؟ , ضمير بيرجع على حاجة؟]</span>
+tokens = ["العميل", "عايز", "ايفون", "وبيسأل", "عن", "سعره"]
+X = np.array([
+    [0, 0, 0],   <span class="c"># العميل</span>
+    [0, 1, 0],   <span class="c"># عايز</span>
+    [1, 0, 0],   <span class="c"># ايفون   ← منتج</span>
+    [0, 1, 0],   <span class="c"># وبيسأل</span>
+    [0, 0, 0],   <span class="c"># عن</span>
+    [0, 0, 1],   <span class="c"># سعره    ← فيه ضمير "ـه" بيرجع على حاجة</span>
+], dtype=float)
+
+<span class="c"># Key: المنتج بيعلن عن نفسه "أنا منتج"</span>
+Wk = np.array([[5, 0, 0],
+               [0, 0, 0],
+               [0, 0, 0]], dtype=float)
+<span class="c"># Query: الضمير بيدوّر على منتج</span>
+Wq = np.array([[0, 0, 0],
+               [0, 0, 0],
+               [1, 0, 0]], dtype=float)
+
+Q, K = X @ Wq, X @ Wk
+scores = Q @ K.T
+scores[np.triu(np.ones((6, 6)), k=1).astype(bool)] = -np.inf   <span class="c"># ممنوع تبص على المستقبل</span>
+w = np.exp(scores - scores.max(1, keepdims=True)); w /= w.sum(1, keepdims=True)
+
+i = tokens.index("سعره")
+print("كلمة 'سعره' بتبص على:")
+for t, v in zip(tokens, w[i]):
+    print(f"  {t:>8}  {'█' * int(v * 40)} {v:.2f}")</pre>
+
+<div class="box"><b>الناتج من تشغيل فعلي:</b>
+<pre>كلمة 'سعره' بتبص على:
+    العميل   0.01
+      عايز   0.01
+     ايفون  ██████████████████████████████████████ 0.97
+    وبيسأل   0.01
+        عن   0.01
+      سعره   0.01</pre>
+"سعره" حطّت 97% من انتباهها على "ايفون". الموديل الحقيقي بيتعلم مصفوفات زي <code>Wq</code> و<code>Wk</code> دي لوحده من مليارات الجمل، بدل ما إحنا نكتبها بإيدينا.</div>
+
+<h2>4. Self-attention كامل في numpy <span class="min">15 دقيقة</span></h2>
+<p>دلوقتي نفس الفكرة بالشكل اللي جوه GPT بالظبط: embeddings بأبعاد أكبر، ومصفوفات Q وK وV كاملة، وcausal mask.</p>
+
+<pre><span class="c"># attention.py</span>
+import numpy as np
+np.random.seed(0)
+
+tokens = ["العميل", "عايز", "ايفون", "وبيسأل", "عن", "سعره"]
+T, d = len(tokens), 8                       <span class="c"># عدد التوكنز، حجم الـ embedding</span>
+
+X = np.random.randn(T, d)                   <span class="c"># embeddings (في الحقيقة بتتعلم)</span>
+
+<span class="c"># 3 مصفوفات: Query = بدوّر على إيه؟  Key = عندي إيه؟  Value = هديك إيه؟</span>
+Wq = np.random.randn(d, d) / np.sqrt(d)
+Wk = np.random.randn(d, d) / np.sqrt(d)
+Wv = np.random.randn(d, d) / np.sqrt(d)
+Q, K, V = X @ Wq, X @ Wk, X @ Wv
+
+scores = Q @ K.T / np.sqrt(d)               <span class="c"># درجة التوافق بين كل توكن وكل توكن</span>
+
+mask = np.triu(np.ones((T, T)), k=1).astype(bool)
+scores[mask] = -np.inf                      <span class="c"># causal mask: متشوفش المستقبل</span>
+
+def softmax(x):
+    e = np.exp(x - x.max(axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
+
+weights = softmax(scores)                   <span class="c"># نِسب مجموعها 1 في كل صف</span>
+out = weights @ V                           <span class="c"># كل توكن = خليط من Values اللي قبله</span>
+
+print(" " * 10 + "".join(f"{t:>9}" for t in tokens))
+for i, t in enumerate(tokens):
+    print(f"{t:>10}" + "".join(f"{w:9.2f}" for w in weights[i]))
+print("\nشكل الناتج:", out.shape)</pre>
+
+<div class="box"><b>الناتج من تشغيل فعلي:</b>
+<pre>             العميل     عايز    ايفون   وبيسأل       عن     سعره
+    العميل     1.00     0.00     0.00     0.00     0.00     0.00
+      عايز     0.45     0.55     0.00     0.00     0.00     0.00
+     ايفون     0.70     0.28     0.01     0.00     0.00     0.00
+    وبيسأل     0.04     0.01     0.81     0.14     0.00     0.00
+        عن     0.25     0.14     0.38     0.15     0.07     0.00
+      سعره     0.07     0.17     0.02     0.01     0.09     0.65
+
+شكل الناتج: (6, 8)</pre></div>
+
+<h3>اقرا الجدول صح</h3>
+<ul>
+  <li><b>المثلث الفاضي فوق:</b> ده الـ causal mask. "العميل" مش شايف أي حاجة غير نفسه، و"سعره" شايفة كل اللي قبلها.</li>
+  <li><b>كل صف مجموعه 1.00:</b> ده الـ softmax.</li>
+  <li><b>الأرقام نفسها ملهاش معنى:</b> المصفوفات عشوائية ومتدرّبتش. التدريب هو اللي بيظبطها لحد ما "سعره" تبص على "ايفون"، زي ما عملنا بإيدينا في الجزء 3.</li>
+  <li><b>شكل الناتج = شكل الدخل:</b> نفس عدد التوكنز ونفس الحجم، بس كل vector بقى "متشرّب" سياقه.</li>
+</ul>
+
+<h2>5. الـ Transformer block كامل <span class="min">13 دقيقة</span></h2>
+
+<div class="diagram">
+<svg viewBox="0 0 780 250" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Noto Kufi Arabic" font-size="13">
+  <defs><marker id="a2" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e94560"/></marker></defs>
+  <rect x="150" y="20" width="480" height="190" rx="14" fill="none" stroke="#16213e" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="390" y="42" text-anchor="middle" fill="#16213e" font-weight="700">Transformer block — بيتكرر N مرة</text>
+  <g text-anchor="middle">
+    <rect x="670" y="105" width="100" height="50" rx="10" fill="#16213e"/><text x="720" y="135" fill="#fff">الدخل</text>
+    <rect x="500" y="95" width="110" height="70" rx="10" fill="#e94560"/><text x="555" y="125" fill="#fff">Multi-Head</text><text x="555" y="145" fill="#fff">Attention</text>
+    <rect x="360" y="105" width="110" height="50" rx="10" fill="#16213e"/><text x="415" y="128" fill="#fff">Add + Norm</text><text x="415" y="145" fill="#cfd6ea" font-size="10">residual</text>
+    <rect x="220" y="95" width="110" height="70" rx="10" fill="#e94560"/><text x="275" y="125" fill="#fff">MLP</text><text x="275" y="145" fill="#ffe3e8" font-size="10">Feed-Forward</text>
+    <rect x="160" y="185" width="0" height="0"/>
+    <rect x="10" y="105" width="110" height="50" rx="10" fill="#16213e"/><text x="65" y="128" fill="#fff">Add + Norm</text><text x="65" y="145" fill="#cfd6ea" font-size="10">← البلوك الجاي</text>
+  </g>
+  <g stroke="#e94560" stroke-width="2" marker-end="url(#a2)">
+    <line x1="668" y1="130" x2="616" y2="130"/><line x1="498" y1="130" x2="476" y2="130"/><line x1="358" y1="130" x2="336" y2="130"/><line x1="218" y1="130" x2="126" y2="130"/>
+  </g>
+  <path d="M700,104 C700,78 430,78 425,102" fill="none" stroke="#16213e" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a2)"/>
+  <text x="560" y="72" text-anchor="middle" fill="#16213e" font-size="11">residual: الدخل بيتجمع على الناتج</text>
+  <text x="390" y="235" text-anchor="middle" fill="#e94560" font-size="12">Attention = التوكنز بتتكلم مع بعض · MLP = كل توكن بيفكر لوحده</text>
+</svg>
+</div>
+
+<table>
+  <tr><th>المكوّن</th><th>بيعمل إيه ببساطة</th></tr>
+  <tr><td><b>Multi-Head Attention</b></td><td>مش attention واحد، لأ عشرات "رؤوس" شغالين مع بعض. كل رأس بيدوّر على نوع علاقة: واحد للضمائر، وواحد للفاعل والفعل، وواحد للأرقام... وبعدين نجمعهم.</td></tr>
+  <tr><td><b>MLP (Feed-Forward)</b></td><td>شبكة عادية بتشتغل على كل توكن لوحده. هنا بتتخزّن أغلب "المعرفة" اللي الموديل حافظها، زي إن ايفون 15 من Apple.</td></tr>
+  <tr><td><b>Residual (Add)</b></td><td>بنجمع الدخل على الناتج. كده كل طبقة بتضيف تعديل صغير بدل ما تعيد الكتابة من الصفر، وده اللي بيخلّي تدريب 100 طبقة ممكن.</td></tr>
+  <tr><td><b>LayerNorm</b></td><td>بيظبط الأرقام إنها متكبرش ولا تصغر أوي من طبقة للتانية.</td></tr>
+  <tr><td><b>N طبقة</b></td><td>الطبقات الأولى بتفهم القواعد والكلمات، واللي بعدها بتفهم المعنى، والأخيرة بتجهّز التوقّع. الموديلات الكبيرة فيها من 32 لأكتر من 100 طبقة.</td></tr>
+</table>
+
+<p>في الآخر خالص، الـ vector بتاع آخر توكن بيعدي على طبقة أخيرة بتحوّله لاحتمالات على كل التوكنز الممكنة، وده اللي وصلنا له في الجلسة 1.</p>
+
+<h2>6. ليه ده يهمك في الشغل <span class="min">5 دقايق</span></h2>
+<ul>
+  <li><b>تكلفة الـ context الطويل:</b> كل توكن بيبص على كل اللي قبله. لو ضاعفت طول الـ prompt، شغل الـ attention بيزيد حوالي 4 أضعاف. عشان كده الـ prompts الطويلة أبطأ وأغلى.</li>
+  <li><b>الـ KV cache:</b> الـ Keys والـ Values بتاعة التوكنز القديمة مش بتتغير، فبنحفظها بدل ما نحسبها تاني مع كل توكن جديد. وده نفس الأساس اللي ورا <b>prompt caching</b> في الـ APIs: لو بداية الـ prompt ثابتة، بتدفع أقل.</li>
+  <li><b>مكان المعلومة بيفرق:</b> في الـ contexts الطويلة جدًا، الموديلات ساعات بتنتبه أقل للي في النص. اللي يترتب على كده: حط التعليمات المهمة في الأول أو في الآخر، وماتغرقش الموديل بمعلومات مالهاش لازمة. وده بالظبط موضوع الـ context engineering في المرحلة 2.</li>
+</ul>
+
+<h2>الواجب قبل الجلسة 3</h2>
+<ul class="check">
+  <li>عدّل <code>attention_by_hand.py</code> بحيث كلمة "وبيسأل" تبص على "العميل" (الفاعل). محتاج تضيف خاصية جديدة "فاعل؟" للـ X.</li>
+  <li>في <code>attention.py</code> شيل سطر الـ mask وشوف الجدول اتغيّر إزاي. ليه الـ GPT محتاج الـ mask وهو بيتدرّب؟</li>
+  <li>اقرا مقال "The Illustrated Transformer" بتاع Jay Alammar، الرسومات فيه هتثبّت كل اللي أخدناه.</li>
+  <li>ابدأ فيديو Karpathy "Let's build GPT: from scratch, in code, spelled out" (حوالي ساعتين)، وده أساس الجلسة 3 اللي هنبني فيها mini-GPT بـ PyTorch.</li>
+  <li>ارفع ملفات الجلسة على repo <code>ai-engineer-journey</code>.</li>
+</ul>
+
+<h2>المصطلحات</h2>
+<table>
+  <tr><th>المصطلح</th><th>المعنى ببساطة</th></tr>
+  <tr><td class="ltr">Query / Key / Value</td><td>بدوّر على إيه / عندي إيه / هديك إيه</td></tr>
+  <tr><td class="ltr">Softmax</td><td>بيحوّل أي أرقام لنِسب موجبة مجموعها 1</td></tr>
+  <tr><td class="ltr">Causal mask</td><td>بيمنع التوكن إنه يشوف التوكنز اللي بعده</td></tr>
+  <tr><td class="ltr">Multi-head attention</td><td>كذا attention شغالين مع بعض، كل واحد بيلقط نوع علاقة مختلف</td></tr>
+  <tr><td class="ltr">Residual connection</td><td>جمع الدخل على الناتج عشان التعلم يبقى أسهل</td></tr>
+  <tr><td class="ltr">KV cache</td><td>حفظ الـ Keys والـ Values اللي اتحسبت عشان التوليد يبقى أسرع</td></tr>
+</table>
+
+<footer>مسار AI Engineer 2027 · غنيم · الجلسة 2 — الجلسة الجاية: نبني mini-GPT بـ PyTorch</footer>
+</div>
+</body>
+</html>

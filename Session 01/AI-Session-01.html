@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الجلسة 1 — إزاي الـ LLM بيفكّر؟</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#16213e; --red:#e94560; --soft:#f4f6fb; --line:#dfe3ee; }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Kufi Arabic", sans-serif; color:#1d2333; line-height:1.9; font-size:13.5px; margin:0; background:#fff; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px; }
+  header { background: var(--navy); color:#fff; border-radius:14px; padding:26px 28px; margin-bottom:22px; }
+  header .tag { display:inline-block; background:var(--red); color:#fff; padding:2px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+  header h1 { margin:10px 0 4px; font-size:26px; line-height:1.5; }
+  header p { margin:0; opacity:.85; font-size:13px; }
+  h2 { color: var(--navy); font-size:19px; border-right:5px solid var(--red); padding-right:10px; margin:28px 0 10px; page-break-after: avoid; }
+  h2 .min { color: var(--red); font-size:12.5px; font-weight:600; margin-right:6px; }
+  h3 { color: var(--navy); font-size:15px; margin:16px 0 6px; }
+  .box { background: var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; page-break-inside: avoid; }
+  .box.red { border-right:4px solid var(--red); }
+  .box.navy { border-right:4px solid var(--navy); }
+  .box b.t { color: var(--red); }
+  pre { direction:ltr; text-align:left; background:#0f1629; color:#e8ecf6; border-radius:10px; padding:14px 16px; font-size:11.5px; line-height:1.6; overflow-x:auto; font-family: Consolas, "DejaVu Sans Mono", monospace; page-break-inside: avoid; white-space: pre-wrap; }
+  pre .c { color:#7f8db3; }
+  code { direction:ltr; unicode-bidi: embed; background:#eef1f8; padding:1px 6px; border-radius:5px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; page-break-inside: avoid; }
+  th { background:var(--navy); color:#fff; padding:7px 10px; text-align:right; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fafbfe; }
+  ul, ol { padding-right: 22px; margin:6px 0; }
+  li { margin:3px 0; }
+  .agenda td:first-child { width:70px; color:var(--red); font-weight:700; }
+  .diagram { margin:10px 0; page-break-inside: avoid; }
+  .check li { list-style:none; }
+  .check li::before { content:"☐ "; color: var(--red); }
+  footer { margin-top:30px; text-align:center; color:#8a93a8; font-size:11px; border-top:1px solid var(--line); padding-top:10px; }
+  .ltr { direction:ltr; unicode-bidi: embed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">مسار AI Engineer · المرحلة 1 · الجلسة 1</span>
+  <h1>إزاي الـ LLM بيفكّر؟<br>من النص ← للتوكنز ← للكلمة الجاية</h1>
+  <p>60 دقيقة · محتاج: Python 3.10+ ومحرر كود (VS Code)</p>
+</header>
+
+<div class="box navy">
+  <b>هتطلع من الجلسة دي بـ:</b>
+  <ul>
+    <li>فهم واضح إن أي LLM (Claude، GPT، Gemini) في الآخر <b>بيتنبأ بالتوكن الجاي</b> — وبس.</li>
+    <li>تعرف يعني إيه توكن، وليه العربي بياخد توكنز أكتر (= فلوس أكتر وcontext أقل).</li>
+    <li>تكتب بإيدك أول "language model" صغير في 40 سطر Python من غير أي مكتبة.</li>
+    <li>تفهم الـ temperature بتعمل إيه بالظبط، مش بالحفظ.</li>
+  </ul>
+</div>
+
+<table class="agenda">
+  <tr><th>الوقت</th><th>الجزء</th></tr>
+  <tr><td>10 د</td><td>1. الفكرة الكبيرة: آلة توقّع</td></tr>
+  <tr><td>15 د</td><td>2. التوكنز — تجربة عملية عربي vs إنجليزي</td></tr>
+  <tr><td>10 د</td><td>3. الـ Embeddings: المعنى كأرقام</td></tr>
+  <tr><td>20 د</td><td>4. اكتب أول language model بإيدك</td></tr>
+  <tr><td>5 د</td><td>5. الجسر للـ Transformer + الواجب</td></tr>
+</table>
+
+<h2>1. الفكرة الكبيرة: الـ LLM = آلة توقّع <span class="min">10 دقايق</span></h2>
+
+<p>لما تكتب لـ Claude "عندك ايفون 15 برو؟"، الموديل مش "بيفهم" ويرد زي البني آدم. اللي بيحصل حرفيًا:</p>
+<ol>
+  <li>النص بيتقطّع لقطع صغيرة اسمها <b>توكنز</b>.</li>
+  <li>كل توكن بيتحوّل لرقم (ID)، وكل رقم بيتحوّل لـ vector (قايمة أرقام بتمثل معناه).</li>
+  <li>الـ vectors بتعدي على طبقات الـ <b>Transformer</b> اللي بتخلي كل توكن "يبص" على اللي قبله.</li>
+  <li>في الآخر بيطلع <b>توزيع احتمالات</b> على كل التوكنز الممكنة: "أيوه" 40%، "متاح" 25%، "للأسف" 10%...</li>
+  <li>بنختار توكن واحد، نلزقه في الآخر، ونعيد من الأول. وده بيتكرر لحد ما الرد يخلص.</li>
+</ol>
+
+<div class="diagram">
+<svg viewBox="0 0 780 150" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Noto Kufi Arabic" font-size="13">
+  <defs><marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e94560"/></marker></defs>
+  <g text-anchor="middle">
+    <rect x="660" y="35" width="110" height="60" rx="10" fill="#16213e"/><text x="715" y="62" fill="#fff">النص</text><text x="715" y="82" fill="#cfd6ea" font-size="10">عندك ايفون؟</text>
+    <rect x="530" y="35" width="110" height="60" rx="10" fill="#16213e"/><text x="585" y="62" fill="#fff">توكنز</text><text x="585" y="82" fill="#cfd6ea" font-size="10">عند|ك| اي|فون|؟</text>
+    <rect x="400" y="35" width="110" height="60" rx="10" fill="#16213e"/><text x="455" y="62" fill="#fff">Embeddings</text><text x="455" y="82" fill="#cfd6ea" font-size="10">[0.2, -1.3, ...]</text>
+    <rect x="270" y="35" width="110" height="60" rx="10" fill="#e94560"/><text x="325" y="62" fill="#fff">Transformer</text><text x="325" y="82" fill="#ffe3e8" font-size="10">attention × N</text>
+    <rect x="140" y="35" width="110" height="60" rx="10" fill="#16213e"/><text x="195" y="62" fill="#fff">احتمالات</text><text x="195" y="82" fill="#cfd6ea" font-size="10">أيوه 40% · متاح 25%</text>
+    <rect x="10" y="35" width="110" height="60" rx="10" fill="#16213e"/><text x="65" y="62" fill="#fff">اختيار توكن</text><text x="65" y="82" fill="#cfd6ea" font-size="10">temperature</text>
+  </g>
+  <g stroke="#e94560" stroke-width="2" marker-end="url(#ar)">
+    <line x1="658" y1="65" x2="646" y2="65"/><line x1="528" y1="65" x2="516" y2="65"/><line x1="398" y1="65" x2="386" y2="65"/><line x1="268" y1="65" x2="256" y2="65"/><line x1="138" y1="65" x2="126" y2="65"/>
+  </g>
+  <path d="M65,97 C65,140 715,140 715,99" fill="none" stroke="#e94560" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="390" y="134" text-anchor="middle" fill="#e94560" font-size="11">التوكن الجديد بيتلزق في الآخر ونعيد اللفة</text>
+</svg>
+</div>
+
+<div class="box red"><b class="t">النقطة اللي هتفرق معاك في الشغل:</b> الموديل مالوش ذاكرة بين اللفات غير النص اللي قدامه (الـ context). كل اللي هنتعلمه بعد كده — RAG وAgents وMCP — في الآخر هو <b>هندسة: إيه اللي يدخل الـ context ده وإمتى</b>.</div>
+
+<h2>2. التوكنز — تجربة عملية <span class="min">15 دقيقة</span></h2>
+
+<p>التوكن مش كلمة ومش حرف. هو قطعة نص متكررة كتير في داتا التدريب. الإنجليزي اتدرّب عليه أكتر بكتير، فكلماته غالبًا بتبقى توكن واحد. العربي، وخصوصًا العامية، بيتقطّع لقطع أصغر.</p>
+
+<h3>ثبّت المكتبة وشغّل الكود ده على جهازك</h3>
+<pre>pip install tiktoken</pre>
+<pre><span class="c"># tokens.py</span>
+import tiktoken
+
+enc = tiktoken.get_encoding("o200k_base")   <span class="c"># الـ tokenizer بتاع موديلات OpenAI الحديثة</span>
+
+texts = {
+    "English":     "Do you have the iPhone 15 Pro in stock? What is the price?",
+    "عربي فصحى":   "هل يتوفر لديكم آيفون 15 برو؟ وما هو السعر؟",
+    "عامية مصري":  "عندك ايفون 15 برو؟ بكام؟",
+}
+
+for name, t in texts.items():
+    ids = enc.encode(t)
+    pieces = [enc.decode([i]) for i in ids]
+    print(f"{name}: {len(t)} حرف -> {len(ids)} توكن")
+    print("   ", pieces)</pre>
+
+<div class="box">
+<b>سجّل النتايج هنا:</b>
+<table>
+  <tr><th>النص</th><th>عدد الحروف</th><th>عدد التوكنز</th><th>حروف لكل توكن</th></tr>
+  <tr><td>English</td><td></td><td></td><td></td></tr>
+  <tr><td>عربي فصحى</td><td></td><td></td><td></td></tr>
+  <tr><td>عامية مصري</td><td></td><td></td><td></td></tr>
+</table>
+</div>
+
+<h3>ليه ده يهمك كـ AI Engineer؟</h3>
+<ul>
+  <li><b>الفلوس:</b> الـ APIs بتحاسب بالتوكن. نفس الرسالة بالعربي ممكن تتكلف أكتر.</li>
+  <li><b>الـ context:</b> لو الموديل بياخد 200 ألف توكن، المستندات العربي هتملاه أسرع.</li>
+  <li><b>الأخطاء الغريبة:</b> الموديل بيشوف توكنز مش حروف، وعشان كده ساعات بيغلط في عدّ الحروف أو في الإملاء.</li>
+</ul>
+
+<h2>3. الـ Embeddings: المعنى كأرقام <span class="min">10 دقايق</span></h2>
+
+<p>كل توكن بيتحوّل لـ vector، وده قايمة فيها مئات أو آلاف الأرقام. الموديل اتعلّم يحط الحاجات اللي معناها قريب في أماكن قريبة من بعض.</p>
+
+<div class="box navy">
+تخيّل خريطة: "ايفون" و"سامسونج" و"موبايل" قريبين من بعض. "شاحن" و"كابل" قريبين من بعض برضه، و"بطيخ" بعيد خالص عن الاتنين.<br>
+المسافة بين النقطتين هي <b>درجة التشابه في المعنى</b>، وبنقيسها غالبًا بحاجة اسمها <span class="ltr">cosine similarity</span>.
+</div>
+
+<p>الفكرة دي هي الأساس اللي هنبني عليه الـ <b>RAG</b> في المرحلة 3: بنحوّل سؤال العميل لـ vector، وبندوّر على أقرب vectors في مستندات المحل.</p>
+
+<h2>4. اكتب أول language model بإيدك <span class="min">20 دقيقة</span></h2>
+
+<p>هنعمل أبسط موديل ممكن، اسمه <b>Bigram</b>: بيبص على الحرف الحالي بس ويتوقع الحرف الجاي. "التدريب" هنا مجرد عدّ. الموديل ده غبي، بس ماشي بنفس منطق GPT بالظبط: يتعلّم احتمالات من الداتا، وبعدين يسحب منها.</p>
+
+<pre><span class="c"># bigram.py — من غير أي مكتبات</span>
+import random
+from collections import defaultdict
+
+<span class="c"># 1) الداتا: شوية جمل من محل موبايلات</span>
+text = """
+عندك ايفون 15 برو بكام
+عندك سامسونج اس 24 بكام
+الشاحن ده اصلي ولا كوبي
+الضمان كام شهر
+عايز جراب للايفون
+الشاشة اتكسرت عايز اغيرها
+البطارية بتخلص بسرعة
+عندك سماعات بلوتوث
+"""
+
+<span class="c"># 2) التدريب = عدّ: بعد كل حرف، إيه الحروف اللي جت بعده وكام مرة</span>
+counts = defaultdict(lambda: defaultdict(int))
+lines = [l.strip() for l in text.strip().split("\n")]
+for line in lines:
+    chars = ["^"] + list(line) + ["$"]      <span class="c"># ^ بداية  ،  $ نهاية</span>
+    for a, b in zip(chars, chars[1:]):
+        counts[a][b] += 1
+
+<span class="c"># 3) التنبؤ: حوّل العدّ لأوزان، واسحب الحرف الجاي</span>
+def next_char(prev, temperature=1.0):
+    options = counts[prev]
+    chars = list(options.keys())
+    weights = [c ** (1 / temperature) for c in options.values()]
+    return random.choices(chars, weights=weights)[0]
+
+def generate(temperature=1.0, max_len=40):
+    out, ch = "", "^"
+    while len(out) &lt; max_len:
+        ch = next_char(ch, temperature)
+        if ch == "$":
+            break
+        out += ch
+    return out
+
+<span class="c"># 4) جرّب</span>
+print("احتمالات اللي بعد 'ع':", dict(counts["ع"]))
+for t in [0.3, 1.0, 2.0]:
+    random.seed(1)
+    print(f"\ntemperature={t}")
+    for _ in range(4):
+        print("  ", generate(t))</pre>
+
+<div class="box">
+<b>مثال من تشغيل فعلي:</b>
+<pre>احتمالات اللي بعد 'ع': {'ن': 3, 'ا': 3, 'ة': 1}
+
+temperature=0.3
+   عالشامالشالالشالشة ايز بك اي بك ام
+   عندكوندكات بت بلام
+temperature=2.0
+   ارون عندك ب 24 ب بريز 15 البتولص بطا</pre>
+</div>
+
+<h3>افهم الـ temperature صح</h3>
+<p>الوزن بيتحسب كده: <code>count ** (1/temperature)</code></p>
+<ul>
+  <li><b>temperature صغيرة (0.3):</b> الأس بيبقى كبير (3.3)، فالخيار الأكتر تكرارًا بياخد تقريبًا كل الوزن. الموديل بيبقى متوقع وبيكرر نفسه، شوف "الشالشالشا".</li>
+  <li><b>temperature = 1:</b> بنسحب بالاحتمالات زي ما اتعلمها بالظبط.</li>
+  <li><b>temperature كبيرة (2):</b> الأوزان بتتساوى تقريبًا، فبيطلع تنوع أكتر وعشوائية أكتر.</li>
+</ul>
+<div class="box red"><b class="t">في الشغل الحقيقي:</b> استخراج بيانات أو JSON أو كود ← temperature قريبة من 0. أفكار وكتابة إعلانات ← 0.7 لـ 1.</div>
+
+<h3>تمارين سريعة (جوه الجلسة)</h3>
+<ol>
+  <li>زوّد 10 جمل من رسايل العملاء الحقيقية في المحل وشوف الناتج اتحسّن ولا لأ.</li>
+  <li>اطبع <code>counts["ا"]</code>: إيه أكتر حرف بييجي بعد الألف؟ وليه؟</li>
+  <li>جرّب <code>temperature=0.01</code>. إيه اللي حصل، وليه؟</li>
+</ol>
+
+<h2>5. الجسر للـ Transformer <span class="min">5 دقايق</span></h2>
+<p>مشكلة الـ Bigram إنه بيبص على حرف واحد بس. علشان يكمّل "عندك ايفون 15..." صح، لازم يفتكر كلمة "ايفون" اللي فاتت. الحل ده بالظبط هو اللي الـ <b>Transformer</b> جابه: آلية اسمها <b>Attention</b> بتخلي كل توكن يبص على <b>كل</b> التوكنز اللي قبله، ويقرر أنهي فيهم مهم. ده موضوع الجلسة الجاية.</p>
+
+<table>
+  <tr><th>Bigram (النهارده)</th><th>GPT / Claude</th></tr>
+  <tr><td>بيبص على حرف واحد</td><td>بيبص على مئات الآلاف من التوكنز</td></tr>
+  <tr><td>التدريب = عدّ</td><td>التدريب = gradient descent على مليارات الـ parameters</td></tr>
+  <tr><td>حروف</td><td>توكنز (BPE)</td></tr>
+  <tr><td>نفس الفكرة: يتعلّم احتمال التوكن الجاي ويسحب منه</td><td>نفس الفكرة بالظبط</td></tr>
+</table>
+
+<h2>الواجب قبل الجلسة 2</h2>
+<ul class="check">
+  <li>شغّل <code>tokens.py</code> واملا الجدول. جرّب كمان 3 رسايل حقيقية من عملاء دهب فون.</li>
+  <li>شوف أول فيديو من سلسلة Andrej Karpathy "Neural Networks: Zero to Hero" (اسمه micrograd، حوالي ساعتين ونص، وممكن تقسمه على يومين).</li>
+  <li>ثبّت PyTorch: <code>pip install torch</code>، واتأكد إن <code>import torch</code> شغال.</li>
+  <li>اعمل repo على GitHub اسمه <code>ai-engineer-journey</code> وارفع فيه ملفات الجلسة دي.</li>
+</ul>
+
+<h2>المصطلحات</h2>
+<table>
+  <tr><th>المصطلح</th><th>المعنى ببساطة</th></tr>
+  <tr><td class="ltr">Token</td><td>قطعة نص هي وحدة القراءة والكتابة عند الموديل</td></tr>
+  <tr><td class="ltr">Tokenizer / BPE</td><td>الأداة اللي بتقطّع النص لتوكنز، بتدمج القطع الأكتر تكرارًا مع بعض</td></tr>
+  <tr><td class="ltr">Embedding</td><td>vector أرقام بيمثل معنى التوكن</td></tr>
+  <tr><td class="ltr">Context window</td><td>أقصى عدد توكنز الموديل يقدر يشوفه مرة واحدة</td></tr>
+  <tr><td class="ltr">Temperature</td><td>بتتحكم في العشوائية وقت اختيار التوكن الجاي</td></tr>
+  <tr><td class="ltr">Next-token prediction</td><td>المهمة الوحيدة اللي الـ LLM اتدرّب عليها في الأساس</td></tr>
+</table>
+
+<footer>مسار AI Engineer 2027 · غنيم · الجلسة 1 — الجلسة الجاية: Attention والـ Transformer من جوه</footer>
+</div>
+</body>
+</html>
