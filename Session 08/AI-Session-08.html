@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الجلسة 8 — Embeddings و Semantic Search</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#16213e; --red:#e94560; --soft:#f4f6fb; --line:#dfe3ee; }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Kufi Arabic", sans-serif; color:#1d2333; line-height:1.9; font-size:13.5px; margin:0; background:#fff; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px; }
+  header { background: var(--navy); color:#fff; border-radius:14px; padding:26px 28px; margin-bottom:22px; }
+  header .tag { display:inline-block; background:var(--red); color:#fff; padding:2px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+  header h1 { margin:10px 0 4px; font-size:26px; line-height:1.5; }
+  header p { margin:0; opacity:.85; font-size:13px; }
+  h2 { color: var(--navy); font-size:19px; border-right:5px solid var(--red); padding-right:10px; margin:28px 0 10px; page-break-after: avoid; }
+  h2 .min { color: var(--red); font-size:12.5px; font-weight:600; margin-right:6px; }
+  h3 { color: var(--navy); font-size:15px; margin:16px 0 6px; page-break-after: avoid; break-after: avoid; }
+  .box { background: var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; page-break-inside: avoid; }
+  .box.red { border-right:4px solid var(--red); }
+  .box.navy { border-right:4px solid var(--navy); }
+  .box b.t { color: var(--red); }
+  pre { direction:ltr; text-align:left; background:#0f1629; color:#e8ecf6; border-radius:10px; padding:14px 16px; font-size:11.5px; line-height:1.6; overflow-x:auto; font-family: Consolas, "DejaVu Sans Mono", monospace; page-break-inside: avoid; white-space: pre-wrap; }
+  pre .c { color:#7f8db3; }
+  code { direction:ltr; unicode-bidi: embed; background:#eef1f8; padding:1px 6px; border-radius:5px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; page-break-inside: avoid; }
+  th { background:var(--navy); color:#fff; padding:7px 10px; text-align:right; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fafbfe; }
+  ul, ol { padding-right: 22px; margin:6px 0; }
+  li { margin:3px 0; }
+  .agenda td:first-child { width:70px; color:var(--red); font-weight:700; }
+  .diagram { margin:10px 0; page-break-inside: avoid; }
+  .check li { list-style:none; }
+  .check li::before { content:"☐ "; color: var(--red); }
+  footer { margin-top:30px; text-align:center; color:#8a93a8; font-size:11px; border-top:1px solid var(--line); padding-top:10px; }
+  .ltr { direction:ltr; unicode-bidi: embed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">مسار AI Engineer · المرحلة 3 · الجلسة 8</span>
+  <h1>Embeddings و Semantic Search<br>البحث بالمعنى مش بالكلمات</h1>
+  <p>60 دقيقة · محتاج: numpy + ملف <span class="ltr">.env</span> (انسخه من الجلسة 7) · أول جلسة في المرحلة 3: RAG</p>
+</header>
+
+<div class="box navy">
+  <b>هتطلع من الجلسة دي بـ:</b>
+  <ul>
+    <li>تفهم ليه الـ tools والـ context مش كفاية لما تبقى المعرفة نص كتير، وليه محتاجين <b>RAG</b>.</li>
+    <li>تفهم الـ embeddings والـ cosine similarity بإيدك قبل ما تستخدم الـ API.</li>
+    <li>تشوف بعينك فين البحث بالكلمات بيقع: المرادفات والعامية والأسئلة الغير مباشرة.</li>
+    <li>تبني semantic search حقيقي بـ Gemini embeddings، فيه cache وthreshold للأسئلة اللي مالهاش إجابة.</li>
+  </ul>
+</div>
+
+<table class="agenda">
+  <tr><th>الوقت</th><th>الجزء</th></tr>
+  <tr><td>5 د</td><td>1. ليه RAG؟</td></tr>
+  <tr><td>10 د</td><td>2. الـ embeddings والـ cosine بإيدك</td></tr>
+  <tr><td>10 د</td><td>3. البحث بالكلمات وفين بيقع</td></tr>
+  <tr><td>25 د</td><td>4. Semantic search بـ Gemini embeddings</td></tr>
+  <tr><td>10 د</td><td>5. دروس + الواجب</td></tr>
+</table>
+
+<h2>1. ليه RAG؟ <span class="min">5 دقايق</span></h2>
+<p>في المرحلة 2 حلّينا مشكلة الأسعار بـ tool بتقرا من الكتالوج. ده شغال كويس مع الداتا المنظمة، زي جدول فيه اسم وسعر ومخزون. بس محل حقيقي عنده كمان <b>نصوص</b>: شروط الضمان، وسياسة الاسترجاع، ومواعيد الصيانة، والتقسيط، والتوصيل. ومع الوقت الكلام ده بيبقى صفحات.</p>
+<ul>
+  <li>لو حطيت كل النصوص دي في الـ context مع كل رسالة، هتدفع كتير، والموديل هيتوه (الجلسة 6).</li>
+  <li>ومش هينفع تعمل tool لكل سؤال ممكن: "الضمان بيغطي الكسر؟"، و"ينفع أبدّل بعد أسبوع؟"...</li>
+</ul>
+
+<div class="diagram">
+<svg viewBox="0 0 780 130" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Noto Kufi Arabic" font-size="12">
+  <defs><marker id="a8" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e94560"/></marker></defs>
+  <g text-anchor="middle">
+    <rect x="650" y="30" width="120" height="66" rx="10" fill="#16213e"/><text x="710" y="58" fill="#fff">سؤال العميل</text><text x="710" y="78" fill="#cfd6ea" font-size="10">"الضمان بيغطي الكسر؟"</text>
+    <rect x="470" y="30" width="140" height="66" rx="10" fill="#e94560"/><text x="540" y="58" fill="#fff">R: Retrieve</text><text x="540" y="78" fill="#ffe3e8" font-size="10">هات أقرب 2 قطع</text>
+    <rect x="290" y="30" width="140" height="66" rx="10" fill="#16213e"/><text x="360" y="58" fill="#fff">A: Augment</text><text x="360" y="78" fill="#cfd6ea" font-size="10">حطهم في الـ context</text>
+    <rect x="110" y="30" width="140" height="66" rx="10" fill="#16213e"/><text x="180" y="58" fill="#fff">G: Generate</text><text x="180" y="78" fill="#cfd6ea" font-size="10">الموديل يجاوب منهم</text>
+    <rect x="10" y="30" width="60" height="66" rx="10" fill="#e94560"/><text x="40" y="68" fill="#fff">الرد</text>
+  </g>
+  <g stroke="#e94560" stroke-width="2" marker-end="url(#a8)">
+    <line x1="648" y1="63" x2="616" y2="63"/><line x1="468" y1="63" x2="436" y2="63"/><line x1="288" y1="63" x2="256" y2="63"/><line x1="108" y1="63" x2="76" y2="63"/>
+  </g>
+  <text x="540" y="120" text-anchor="middle" fill="#e94560" font-size="12">← الجلسة دي: الـ R (إزاي نلاقي القطعة الصح)</text>
+  <text x="200" y="120" text-anchor="middle" fill="#16213e" font-size="12">الجلسة الجاية: A وG ←</text>
+</svg>
+</div>
+<p>يعني السؤال كله بقى: <b>إزاي نلاقي القطعة الصح من وسط كل النصوص؟</b></p>
+
+<h2>2. الـ embeddings والـ cosine بإيدك <span class="min">10 دقايق</span></h2>
+<p>افتكر الجلسة 1: الـ embedding هو vector أرقام بيمثل المعنى. هنا هنعمل embeddings بإيدنا بـ 3 أبعاد بس، علشان نشوف الفكرة.</p>
+<pre># 01_cosine_by_hand.py — يعني إيه &quot;قريب في المعنى&quot; بالأرقام
+import numpy as np
+
+# embeddings بإيدينا، بـ 3 أبعاد بس: [موبايلات؟ , أكل؟ , فلوس/أسعار؟]
+words = {
+    &quot;ايفون&quot;:    np.array([0.9, 0.0, 0.2]),
+    &quot;سامسونج&quot;:  np.array([0.8, 0.0, 0.3]),
+    &quot;شاحن&quot;:     np.array([0.7, 0.0, 0.1]),
+    &quot;بطيخ&quot;:     np.array([0.0, 0.9, 0.1]),
+    &quot;سعر&quot;:      np.array([0.2, 0.1, 0.9]),
+    &quot;تقسيط&quot;:    np.array([0.3, 0.0, 0.8]),
+}
+
+def cosine(a, b):
+    &quot;&quot;&quot;1 = نفس الاتجاه (نفس المعنى) · 0 = مالهمش علاقة · سالب = عكس بعض&quot;&quot;&quot;
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+query = &quot;ايفون&quot;
+print(f&quot;أقرب كلمات لـ &#x27;{query}&#x27;:&quot;)
+for w, s in sorted(((w, cosine(words[query], v)) for w, v in words.items() if w != query), key=lambda x: -x[1]):
+    print(f&quot;  {w:&lt;8} {&#x27;█&#x27; * int(max(s, 0) * 30):&lt;30} {s:.2f}&quot;)
+
+# الطول مش مهم، الاتجاه هو المهم
+a = np.array([1.0, 0.0, 0.5])
+print(f&quot;\ncosine(a, 3×a) = {cosine(a, 3 * a):.2f}  ← نفس المعنى حتى لو الـ vector أطول&quot;)</pre>
+<div class="box"><b>الناتج من تشغيل فعلي:</b>
+<pre>أقرب كلمات لـ &#x27;ايفون&#x27;:
+  شاحن     █████████████████████████████  1.00
+  سامسونج  █████████████████████████████  0.99
+  تقسيط    ████████████████               0.55
+  سعر      ████████████                   0.42
+  بطيخ                                    0.02
+
+cosine(a, 3×a) = 1.00  ← نفس المعنى حتى لو الـ vector أطول</pre></div>
+<ul>
+  <li><b>الـ cosine بيقيس الزاوية بين اتنين vectors:</b> لو 1 يبقى نفس الاتجاه يعني نفس المعنى، ولو قريب من 0 يبقى مالهمش علاقة.</li>
+  <li><b>الطول مش مهم:</b> اتجاه <code>3×a</code> هو نفس اتجاه <code>a</code>. عشان كده بنطبّع الـ vectors (نخلّي طولها 1)، وبعدها الـ cosine بيبقى مجرد ضرب.</li>
+  <li><b>الـ embeddings الحقيقية</b> فيها مئات أو آلاف الأبعاد، والموديل اتعلمها من الداتا، فمحدش بيعرف كل بُعد معناه إيه. بس الفكرة هي هي.</li>
+</ul>
+
+<h2>3. البحث بالكلمات وفين بيقع <span class="min">10 دقايق</span></h2>
+<p>المعرفة في ملف <code>knowledge.md</code>، 8 أقسام تحت عناوين <code>##</code>:</p>
+<pre>## الضمان
+كل الموبايلات الجديدة عليها ضمان من الوكيل: سنة لايفون وشاومي واوبو وريلمي، وسنتين لسامسونج. الضمان بيغطي عيوب الصناعة بس، ومش بيغطي الكسر أو دخول المية أو فك الجهاز بره التوكيل. لازم تحتفظ بالفاتورة وكرتونة الجهاز.
+
+## الاسترجاع والاستبدال
+...</pre>
+<p>أول خطوة إننا نقسّم الملف لقطع (<b>chunks</b>). هنا كل عنوان بقطعة:</p>
+<pre># chunks.py — بيقسّم ملف المعرفة لقطع (chunks): كل عنوان ## = قطعة
+def load_chunks(path=&quot;knowledge.md&quot;):
+    chunks, title, lines = [], None, []
+    for line in open(path, encoding=&quot;utf-8&quot;):
+        line = line.strip()
+        if line.startswith(&quot;## &quot;):
+            if title:
+                chunks.append({&quot;title&quot;: title, &quot;text&quot;: &quot; &quot;.join(lines)})
+            title, lines = line[3:], []
+        elif line:
+            lines.append(line)
+    if title:
+        chunks.append({&quot;title&quot;: title, &quot;text&quot;: &quot; &quot;.join(lines)})
+    return chunks</pre>
+<p>وأبسط بحث: نعدّ الكلمات المشتركة بين السؤال وكل قطعة.</p>
+<pre>STOP = {&quot;في&quot;, &quot;من&quot;, &quot;على&quot;, &quot;عن&quot;, &quot;لو&quot;, &quot;و&quot;, &quot;ولا&quot;, &quot;ده&quot;, &quot;دي&quot;, &quot;انا&quot;, &quot;عايز&quot;, &quot;هو&quot;, &quot;هي&quot;, &quot;مع&quot;, &quot;بس&quot;, &quot;كام&quot;, &quot;ايه&quot;, &quot;إيه&quot;}
+
+def words(text):
+    return {w for w in re.findall(r&quot;[\w]+&quot;, text.replace(&quot;أ&quot;, &quot;ا&quot;).replace(&quot;إ&quot;, &quot;ا&quot;)) if w not in STOP and len(w) &gt; 1}
+
+def keyword_search(query, chunks, k=2):
+    q = words(query)
+    scored = [(len(q &amp; words(c[&quot;title&quot;] + &quot; &quot; + c[&quot;text&quot;])), c) for c in chunks]
+    return sorted(scored, key=lambda x: -x[0])[:k]</pre>
+<div class="box"><b>الناتج من تشغيل فعلي:</b>
+<pre>اتحمّل 8 قطعة من knowledge.md
+
+🔎 الضمان بيغطي الكسر؟
+   3 كلمة مشتركة → الضمان
+   0 كلمة مشتركة → الاسترجاع والاستبدال
+🔎 الشاشة اتكسرت هتاخد وقت قد ايه
+   1 كلمة مشتركة → الصيانة وتغيير الشاشة
+   1 كلمة مشتركة → التقسيط
+🔎 اشتريت موبايل ومش عاجبني عايز فلوسي
+   1 كلمة مشتركة → الضمان
+   0 كلمة مشتركة → الاسترجاع والاستبدال
+🔎 ينفع ادفع على دفعات؟
+   0 كلمة مشتركة → الضمان
+   0 كلمة مشتركة → الاسترجاع والاستبدال
+🔎 بتقفلوا الساعة كام
+   0 كلمة مشتركة → الضمان
+   0 كلمة مشتركة → الاسترجاع والاستبدال</pre></div>
+<table>
+  <tr><th>السؤال</th><th>النتيجة</th><th>ليه</th></tr>
+  <tr><td>الضمان بيغطي الكسر؟</td><td>✓ الضمان</td><td>نفس الكلمات موجودة</td></tr>
+  <tr><td>الشاشة اتكسرت</td><td>⚠️ صح بالعافية</td><td>كلمة واحدة مشتركة، وفيه تعادل مع التقسيط</td></tr>
+  <tr><td>عايز فلوسي</td><td>✗ الضمان</td><td>الإجابة في "الاسترجاع" بكلمة "الفلوس"، وده مش نفس "فلوسي"</td></tr>
+  <tr><td>ادفع على دفعات</td><td>✗ مفيش</td><td>"دفعات" مرادف لـ "تقسيط"، والبحث مايعرفش ده</td></tr>
+  <tr><td>بتقفلوا الساعة كام</td><td>✗ مفيش</td><td>الإجابة في "مواعيد المحل"، ومفيش ولا كلمة مشتركة</td></tr>
+</table>
+<div class="box red"><b class="t">المشكلة:</b> العملاء بيتكلموا بكلامهم هما، بالعامية وبالمرادفات وبطريقة غير مباشرة، مش بنفس الكلمات المكتوبة في السياسة. محتاجين بحث بيفهم <b>المعنى</b>.</div>
+
+<h2>4. Semantic search بـ Gemini embeddings <span class="min">25 دقيقة</span></h2>
+
+<h3>دالة الـ embedding (اتضافت في آخر <span class="ltr">llm.py</span>)</h3>
+<pre># ───────── Embeddings (الجلسة 8) ─────────
+EMBED_MODEL = &quot;gemini-embedding-2&quot;
+
+def embed(text, retries=5):
+    &quot;&quot;&quot;بيحوّل نص لـ vector. gemini-embedding-2 بيحب إن النص يبقى عليه prefix بنوع المهمة (شوف 03_embed_search.py)&quot;&quot;&quot;
+    for attempt in range(retries):
+        try:
+            r = client.models.embed_content(model=EMBED_MODEL, contents=text)
+            return r.embeddings[0].values
+        except Exception as e:
+            if not _retryable(e) or attempt == retries - 1:
+                raise
+            wait = 2 ** attempt * 5
+            print(f&quot;   ⏳ {EMBED_MODEL} رجّع {_status(e) or type(e).__name__}، هستنى {wait} ثانية...&quot;)
+            time.sleep(wait)</pre>
+<p>بنستخدم <code>gemini-embedding-2</code>، وده آخر موديل embeddings في Gemini API. نفس الـ retry بتاع الجلسة 7 موجود هنا كمان.</p>
+
+<h3>الخطوة 1: نحوّل كل القطع لـ vectors، مرة واحدة ونحفظها</h3>
+<pre>CACHE = &quot;embeddings_cache.json&quot;
+MIN_SCORE = 0.55        # لو أحسن نتيجة أقل من كده، يبقى مفيش معلومة مناسبة (جرّب تغيّره)
+
+# gemini-embedding-2: التوثيق بيوصي بـ prefix مختلف للسؤال وللمستند (asymmetric retrieval)
+def doc_format(c):
+    return f&quot;title: {c[&#x27;title&#x27;]} | text: {c[&#x27;text&#x27;]}&quot;
+
+def query_format(q):
+    return f&quot;task: search result | query: {q}&quot;
+
+# ───────── 1) نحوّل كل القطع لـ vectors (مرة واحدة، ونحفظها) ─────────
+def load_cache():
+    return json.load(open(CACHE, encoding=&quot;utf-8&quot;)) if os.path.exists(CACHE) else {}
+
+def embed_cached(text, cache):
+    key = hashlib.sha1(f&quot;{EMBED_MODEL}|{text}&quot;.encode()).hexdigest()
+    if key not in cache:
+        cache[key] = embed(text)
+    return cache[key]
+
+chunks = load_chunks()
+cache = load_cache()
+print(f&quot;بحوّل {len(chunks)} قطعة لـ embeddings...&quot;)
+M = np.array([embed_cached(doc_format(c), cache) for c in chunks])
+json.dump(cache, open(CACHE, &quot;w&quot;, encoding=&quot;utf-8&quot;))
+print(f&quot;✅ شكل المصفوفة: {M.shape}  ← {M.shape[0]} قطعة × {M.shape[1]} رقم لكل قطعة\n&quot;)
+
+M = M / np.linalg.norm(M, axis=1, keepdims=True)     # نطبّع مرة واحدة، فالـ cosine يبقى مجرد ضرب</pre>
+<table>
+  <tr><th>الحتة</th><th>ليه</th></tr>
+  <tr><td class="ltr">doc_format / query_format</td><td>توثيق <span class="ltr">gemini-embedding-2</span> بيوصي بـ prefix مختلف للسؤال وللمستند. ده اسمه <b>asymmetric retrieval</b>: السؤال قصير ("بتقفلوا إمتى؟")، والمستند طويل وفيه الإجابة.</td></tr>
+  <tr><td class="ltr">embeddings_cache.json</td><td>المستندات مش بتتغير كل شوية، فبنحسب الـ embedding بتاعها مرة واحدة ونحفظه. تاني مرة تشغّل، مفيش ولا طلب API للمستندات، بس للسؤال.</td></tr>
+  <tr><td class="ltr">M / norm</td><td>مصفوفة: كل صف قطعة. لما نطبّعها مرة واحدة، الـ cosine مع كل القطع بيبقى ضربة مصفوفة واحدة.</td></tr>
+</table>
+
+<h3>الخطوة 2: البحث</h3>
+<pre># ───────── 2) البحث ─────────
+def semantic_search(query, k=2):
+    q = np.array(embed(query_format(query)))
+    q = q / np.linalg.norm(q)
+    scores = M @ q                                     # cosine مع كل القطع مرة واحدة
+    top = np.argsort(-scores)[:k]
+    return [(float(scores[i]), chunks[i]) for i in top]</pre>
+<p>ده كل الـ semantic search: حوّل السؤال لـ vector، واضربه في المصفوفة، ورتّب. الـ vector databases، زي pgvector وQdrant اللي هنشوفها في الجلسة الجاية، بتعمل نفس الحكاية بالظبط، بس بسرعة مع ملايين القطع.</p>
+
+<h3>الخطوة 3: شغّل وقارن</h3>
+<pre>python 03_embed_search.py</pre>
+<p>البرنامج بيسأل نفس الـ 5 أسئلة اللي البحث بالكلمات وقع فيهم، وضفنا سؤال سادس مالوش إجابة خالص: "بكام كيلو الطماطم؟". ولكل سؤال بيطبع نتيجة الكلمات جنب نتيجة المعنى.</p>
+<div class="box"><b>قبل ما تشغّل، توقّع:</b> هل البحث بالمعنى هيلاقي "الاسترجاع" لـ "عايز فلوسي"؟ و"التقسيط" لـ "على دفعات"؟ وإيه اللي هيحصل مع سؤال الطماطم؟ اكتب توقعاتك، وبعدين قارنها بالدرجات اللي هتطلع.</div>
+
+<div class="box red"><b class="t">الـ MIN_SCORE = 0.55 مجرد نقطة بداية.</b> الدرجات بتختلف من موديل embeddings للتاني، فمفيش رقم صح للكل. بص على الدرجات اللي طلعت عندك: الأسئلة اللي ليها إجابة بتاخد كام؟ وسؤال الطماطم خد كام؟ وحط الحد في النص بينهم. لو الحد واطي أوي، الموديل هيجاوب بمعلومة مالهاش علاقة. ولو عالي أوي، هيقول "مش عارف" على أسئلة ليها إجابة.</div>
+
+<h2>5. دروس للشغل <span class="min">10 دقايق</span></h2>
+<ul>
+  <li><b>حجم القطعة بيفرق:</b> لو القطعة كبيرة أوي، فيها مواضيع كتير والـ embedding بتاعها بيبقى "متوسط" ومش واضح. ولو صغيرة أوي، الإجابة ممكن تتقسم بين قطعتين. التقسيم بالعناوين بداية كويسة لمستندات زي دي.</li>
+  <li><b>البحث بالكلمات لسه ليه لازمة:</b> لو السؤال فيه اسم موديل بالظبط، زي "ريدمي نوت 13"، أو رقم فاتورة، الكلمات أدق من المعنى. عشان كده الأنظمة الحقيقية بتعمل <b>hybrid search</b>: الاتنين مع بعض، وده في الجلسة 9.</li>
+  <li><b>التكلفة:</b> embedding المستندات بيتعمل مرة واحدة، أو لما المستند يتغير. وكل سؤال بيحتاج embedding واحد. ده أرخص بكتير من إنك تحط كل المستندات في الـ context كل مرة.</li>
+  <li><b>لو غيّرت موديل الـ embeddings، لازم تعيد كل الـ vectors:</b> vectors موديل ماتنفعش تتقارن بـ vectors موديل تاني. عشان كده اسم الموديل داخل في الـ cache key.</li>
+</ul>
+
+<h2>الواجب قبل الجلسة 9</h2>
+<ul class="check">
+  <li>شغّل <code>03_embed_search.py</code> وسجّل درجة أحسن نتيجة لكل سؤال من الـ 6. البحث بالمعنى نجح فين والكلمات فشلت؟</li>
+  <li><b>ظبّط MIN_SCORE</b> بناءً على الأرقام اللي طلعتلك، واكتب ليه اخترت الرقم ده.</li>
+  <li>ضيف 3 أقسام جديدة لـ <code>knowledge.md</code> من سياسات محل حقيقي تعرفه، زي "الصيانة بره الضمان" أو "الحجز والعربون"، وشغّل تاني. لاحظ إن الـ cache حسب بس الأقسام الجديدة.</li>
+  <li>دوّر على سؤال <b>الكلمات تكسب فيه المعنى</b>. تلميح: جرّب أسماء منتجات أو أرقام بالظبط.</li>
+  <li>اعمل commit. ملف <code>embeddings_cache.json</code> يترفع ولا لأ؟ فكّر فيها، وده سؤال هنتكلم فيه.</li>
+</ul>
+
+<h2>المصطلحات</h2>
+<table>
+  <tr><th>المصطلح</th><th>المعنى ببساطة</th></tr>
+  <tr><td class="ltr">RAG</td><td>Retrieval-Augmented Generation: هات المعلومة المناسبة، وحطها في الـ context، وخلّي الموديل يجاوب منها</td></tr>
+  <tr><td class="ltr">Chunk</td><td>قطعة من المستند بنعمل لها embedding لوحدها</td></tr>
+  <tr><td class="ltr">Cosine similarity</td><td>مقياس من -1 لـ 1 لقرب اتجاه اتنين vectors، يعني قرب المعنى</td></tr>
+  <tr><td class="ltr">Normalization</td><td>إنك تخلّي طول الـ vector يساوي 1، فالـ cosine يبقى مجرد ضرب</td></tr>
+  <tr><td class="ltr">Semantic search</td><td>بحث بالمعنى عن طريق الـ embeddings، مش بالكلمات</td></tr>
+  <tr><td class="ltr">Asymmetric retrieval</td><td>السؤال والمستند شكلهم مختلف، فبنديهم prefix مختلف</td></tr>
+  <tr><td class="ltr">Similarity threshold</td><td>أقل درجة نقبلها، وأقل منها نقول "مفيش معلومة"</td></tr>
+</table>
+
+<footer>مسار AI Engineer 2027 · غنيم · الجلسة 8 — الجلسة الجاية: RAG كامل — الموديل يجاوب من القطع مع ذكر المصدر + hybrid search</footer>
+</div>
+</body>
+</html>

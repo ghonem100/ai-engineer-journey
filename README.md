@@ -21,6 +21,11 @@
 | [06](Session%2006) | Context engineering + **tool calling** + أول agent loop | `02_tools.py` · `catalog.py` |
 | [07](Session%2007) | 🏆 **مشروع: مساعد رسايل محل موبايلات** | `assistant.py` · `tools.py` |
 
+### المرحلة 3 — RAG
+| الجلسة | الموضوع | الكود |
+|---|---|---|
+| [08](Session%2008) | Embeddings + **semantic search** من الصفر، ومقارنة مع البحث بالكلمات | `03_embed_search.py` · `knowledge.md` |
+
 ## 🏆 مشروع المرحلة 2: مساعد رسايل المحل
 
 بياخد رسايل العملاء بالعامية المصرية وبيعمل:
@@ -41,6 +46,6 @@ pip install torch numpy tiktoken google-genai pydantic python-dotenv
 للجلسات 5–7: انسخ `.env.example` باسم `.env` وحط فيه `GEMINI_API_KEY` من [Google AI Studio](https://aistudio.google.com).
 
 ## الجاي
-- المرحلة 3: RAG (embeddings، vector DB، hybrid search)
+- المرحلة 3: RAG كامل (vector DB، hybrid search، إجابات بمصادر)
 - المرحلة 4: Agents + MCP
 - المرحلة 5: Evals، guardrails، deploy
