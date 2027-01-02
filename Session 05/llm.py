@@ -2,16 +2,35 @@
 import os, time
 from dotenv import load_dotenv
 from google import genai
-from google.genai import errors
+from google.genai import types
 
 load_dotenv()                                   # بيقرا GEMINI_API_KEY من ملف .env
-MODEL = "gemini-3.8-flash"                      # لو طلعلك 404، شوف أسماء الموديلات المتاحة في Google AI Studio
 
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+# الموديل الأساسي + احتياطي لو الأساسي عليه ضغط (503). لو طلعلك 404، شوف الأسماء المتاحة في Google AI Studio
+MODELS = ["gemini-3.8-flash", "gemini-3.6-flash"]
+MODEL = MODELS[0]
 
-def ask(prompt, system=None, thinking="low", schema=None, previous_id=None, retries=4):
-    """ابعت سؤال للموديل ورجّع الـ interaction كله. بيعيد المحاولة لو الـ API قال استنى (429) أو وقع (5xx)."""
-    kwargs = dict(model=MODEL, input=prompt, generation_config={"thinking_level": thinking})
+client = genai.Client(api_key=os.environ["GEMINI_API_KEY"],
+                      http_options=types.HttpOptions(timeout=90_000))   # أقصى وقت للطلب: 90 ثانية
+
+def _status(e):
+    """رقم الخطأ (429، 503...) من أي نوع exception المكتبة بترجعه"""
+    for attr in ("status_code", "code"):
+        v = getattr(e, attr, None)
+        if isinstance(v, int):
+            return v
+    return None
+
+def _retryable(e):
+    s = _status(e)
+    if s is not None:
+        return s == 429 or s >= 500                       # 429 = استنى، 5xx = مشكلة عندهم
+    return "Timeout" in type(e).__name__ or "Connection" in type(e).__name__
+
+def ask(input, system=None, thinking="low", schema=None, previous_id=None, tools=None, retries=5):
+    """input ممكن يبقى نص، أو list فيها نتايج tools.
+    thinking: low / medium / high  (gemini-3.8-flash مش بيدعم minimal)"""
+    kwargs = dict(input=input, generation_config={"thinking_level": thinking})
     if system:
         kwargs["system_instruction"] = system
     if schema:
@@ -19,18 +38,20 @@ def ask(prompt, system=None, thinking="low", schema=None, previous_id=None, retr
                                      "schema": schema.model_json_schema()}
     if previous_id:
         kwargs["previous_interaction_id"] = previous_id
+    if tools:
+        kwargs["tools"] = tools
 
     for attempt in range(retries):
+        # بعد محاولتين فاشلين بسبب ضغط، نجرب الموديل الاحتياطي (إلا لو بنكمّل محادثة، لازم نفس الموديل)
+        model = MODELS[1] if attempt >= 2 and not previous_id and len(MODELS) > 1 else MODELS[0]
         try:
-            return client.interactions.create(**kwargs)
-        except errors.APIError as e:
-            if e.code == 429 or e.code >= 500:
-                wait = 2 ** attempt * 5                 # 5، 10، 20، 40 ثانية
-                print(f"   ⏳ الـ API رجّع {e.code}، هستنى {wait} ثانية وأحاول تاني...")
-                time.sleep(wait)
-            else:
-                raise                                   # أي غلط تاني (مفتاح غلط، طلب غلط) نوقف ونشوفه
-    raise RuntimeError("فشلت كل المحاولات")
+            return client.interactions.create(model=model, **kwargs)
+        except Exception as e:
+            if not _retryable(e) or attempt == retries - 1:
+                raise                                     # مفتاح غلط، طلب غلط، أو خلصت المحاولات
+            wait = 2 ** attempt * 5                       # 5، 10، 20، 40 ثانية
+            print(f"   ⏳ {model} رجّع {_status(e) or type(e).__name__}، هستنى {wait} ثانية وأحاول تاني...")
+            time.sleep(wait)
 
 def usage_line(interaction, seconds=None):
     u = interaction.usage
@@ -42,3 +63,7 @@ def usage_line(interaction, seconds=None):
     if seconds is not None:
         parts.append(f"{seconds:.1f} ثانية")
     return " · ".join(parts)
+
+def tokens_in(interaction):
+    u = interaction.usage
+    return u.total_input_tokens if u else None

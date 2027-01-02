@@ -28,7 +28,7 @@ system = "انت بتحلل رسايل عملاء محل موبايلات مصر
 rows = []
 for i, msg in enumerate(messages, 1):
     t = time.time()
-    r = ask(f"رسالة العميل:\n{msg}", system=system, schema=Order, thinking="minimal")
+    r = ask(f"رسالة العميل:\n{msg}", system=system, schema=Order, thinking="low")
     try:
         order = Order.model_validate_json(r.output_text)     # بنتأكد إن الـ JSON مطابق للـ schema
     except ValidationError as e:

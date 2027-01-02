@@ -93,16 +93,35 @@
 import os, time
 from dotenv import load_dotenv
 from google import genai
-from google.genai import errors
+from google.genai import types
 
 load_dotenv()                                   # بيقرا GEMINI_API_KEY من ملف .env
-MODEL = &quot;gemini-3.8-flash&quot;                      # لو طلعلك 404، شوف أسماء الموديلات المتاحة في Google AI Studio
 
-client = genai.Client(api_key=os.environ[&quot;GEMINI_API_KEY&quot;])
+# الموديل الأساسي + احتياطي لو الأساسي عليه ضغط (503). لو طلعلك 404، شوف الأسماء المتاحة في Google AI Studio
+MODELS = [&quot;gemini-3.8-flash&quot;, &quot;gemini-3.6-flash&quot;]
+MODEL = MODELS[0]
 
-def ask(prompt, system=None, thinking=&quot;low&quot;, schema=None, previous_id=None, retries=4):
-    &quot;&quot;&quot;ابعت سؤال للموديل ورجّع الـ interaction كله. بيعيد المحاولة لو الـ API قال استنى (429) أو وقع (5xx).&quot;&quot;&quot;
-    kwargs = dict(model=MODEL, input=prompt, generation_config={&quot;thinking_level&quot;: thinking})
+client = genai.Client(api_key=os.environ[&quot;GEMINI_API_KEY&quot;],
+                      http_options=types.HttpOptions(timeout=90_000))   # أقصى وقت للطلب: 90 ثانية
+
+def _status(e):
+    &quot;&quot;&quot;رقم الخطأ (429، 503...) من أي نوع exception المكتبة بترجعه&quot;&quot;&quot;
+    for attr in (&quot;status_code&quot;, &quot;code&quot;):
+        v = getattr(e, attr, None)
+        if isinstance(v, int):
+            return v
+    return None
+
+def _retryable(e):
+    s = _status(e)
+    if s is not None:
+        return s == 429 or s &gt;= 500                       # 429 = استنى، 5xx = مشكلة عندهم
+    return &quot;Timeout&quot; in type(e).__name__ or &quot;Connection&quot; in type(e).__name__
+
+def ask(input, system=None, thinking=&quot;low&quot;, schema=None, previous_id=None, tools=None, retries=5):
+    &quot;&quot;&quot;input ممكن يبقى نص، أو list فيها نتايج tools.
+    thinking: low / medium / high  (gemini-3.8-flash مش بيدعم minimal)&quot;&quot;&quot;
+    kwargs = dict(input=input, generation_config={&quot;thinking_level&quot;: thinking})
     if system:
         kwargs[&quot;system_instruction&quot;] = system
     if schema:
@@ -110,18 +129,20 @@ def ask(prompt, system=None, thinking=&quot;low&quot;, schema=None, previous_id=
                                      &quot;schema&quot;: schema.model_json_schema()}
     if previous_id:
         kwargs[&quot;previous_interaction_id&quot;] = previous_id
+    if tools:
+        kwargs[&quot;tools&quot;] = tools
 
     for attempt in range(retries):
+        # بعد محاولتين فاشلين بسبب ضغط، نجرب الموديل الاحتياطي (إلا لو بنكمّل محادثة، لازم نفس الموديل)
+        model = MODELS[1] if attempt &gt;= 2 and not previous_id and len(MODELS) &gt; 1 else MODELS[0]
         try:
-            return client.interactions.create(**kwargs)
-        except errors.APIError as e:
-            if e.code == 429 or e.code &gt;= 500:
-                wait = 2 ** attempt * 5                 # 5، 10، 20، 40 ثانية
-                print(f&quot;   ⏳ الـ API رجّع {e.code}، هستنى {wait} ثانية وأحاول تاني...&quot;)
-                time.sleep(wait)
-            else:
-                raise                                   # أي غلط تاني (مفتاح غلط، طلب غلط) نوقف ونشوفه
-    raise RuntimeError(&quot;فشلت كل المحاولات&quot;)
+            return client.interactions.create(model=model, **kwargs)
+        except Exception as e:
+            if not _retryable(e) or attempt == retries - 1:
+                raise                                     # مفتاح غلط، طلب غلط، أو خلصت المحاولات
+            wait = 2 ** attempt * 5                       # 5، 10، 20، 40 ثانية
+            print(f&quot;   ⏳ {model} رجّع {_status(e) or type(e).__name__}، هستنى {wait} ثانية وأحاول تاني...&quot;)
+            time.sleep(wait)
 
 def usage_line(interaction, seconds=None):
     u = interaction.usage
@@ -132,14 +153,18 @@ def usage_line(interaction, seconds=None):
             parts.append(f&quot;تفكير {u.total_thought_tokens} توكن&quot;)
     if seconds is not None:
         parts.append(f&quot;{seconds:.1f} ثانية&quot;)
-    return &quot; · &quot;.join(parts)</pre>
+    return &quot; · &quot;.join(parts)
+
+def tokens_in(interaction):
+    u = interaction.usage
+    return u.total_input_tokens if u else None</pre>
 
 <table>
   <tr><th>الحتة</th><th>بتعمل إيه</th></tr>
-  <tr><td class="ltr">MODEL</td><td>اسم الموديل في متغيّر واحد. الأسماء بتتغيّر كل كام شهر، فلو طلعلك خطأ 404 بص على قايمة الموديلات في AI Studio وغيّر السطر ده بس.</td></tr>
+  <tr><td class="ltr">MODELS</td><td>الموديل الأساسي واحتياطي: لو الأساسي رجّع 503 (ضغط) مرتين، بنجرب الاحتياطي. الأسماء في مكان واحد. الأسماء بتتغيّر كل كام شهر، فلو طلعلك خطأ 404 بص على قايمة الموديلات في AI Studio وغيّر السطر ده بس.</td></tr>
   <tr><td class="ltr">client.interactions.create</td><td>الـ endpoint الحالي في مكتبة <span class="ltr">google-genai</span> لكلام الموديلات.</td></tr>
   <tr><td class="ltr">system_instruction</td><td>تعليمات ثابتة بتحدد الموديل هو مين وبيرد إزاي. الموديل بيديها أولوية عن رسالة المستخدم.</td></tr>
-  <tr><td class="ltr">thinking_level</td><td>كمية التفكير: <span class="ltr">minimal / low / medium / high / xhigh</span>. تفكير أكتر يعني دقة أعلى في المسائل الصعبة، بس توكنز ووقت أكتر.</td></tr>
+  <tr><td class="ltr">thinking_level</td><td>كمية التفكير: <span class="ltr">low / medium / high</span> (فيه موديلات بتدعم <span class="ltr">minimal</span> كمان، بس <span class="ltr">gemini-3.8-flash</span> بيرفضها بخطأ 400). تفكير أكتر يعني دقة أعلى في المسائل الصعبة، بس توكنز ووقت أكتر.</td></tr>
   <tr><td class="ltr">retry + backoff</td><td>لو الـ API رجّع 429 (كتير عليا، استنى) أو 5xx (مشكلة عندهم)، بنستنى وقت بيتضاعف وبنحاول تاني. ده موجود في أي كود production.</td></tr>
 </table>
 
@@ -165,7 +190,7 @@ print(&quot;📊&quot;, usage_line(r, time.time() - t), &quot;\n&quot;)
 
 # 3) نفس السؤال الصعب بمستويين تفكير، ولاحظ الفرق في التوكنز والوقت
 q = &quot;عندي 3 موبايلات: الأول بـ 12000 وخصمه 10%، والتاني بـ 11500 وخصمه 5%، والتالت بـ 11000 من غير خصم. رتّبهم من الأرخص للأغلى بعد الخصم.&quot;
-for level in [&quot;minimal&quot;, &quot;high&quot;]:
+for level in [&quot;low&quot;, &quot;high&quot;]:
     t = time.time()
     r = ask(q, thinking=level)
     print(f&quot;── thinking_level = {level} ──\n{r.output_text}&quot;)
@@ -174,7 +199,7 @@ for level in [&quot;minimal&quot;, &quot;high&quot;]:
 <ul>
   <li><b>الـ system instruction</b> غيّرت الأسلوب كله، من شرح عام لرد بياع بالعامية.</li>
   <li><b>"من غير ما تخترع أسعار":</b> شوف الموديل هيعمل إيه لما يتسأل عن سعر مش عارفه. ده أول دفاع ضد الـ hallucination اللي شفناه في الجلسة 3، بس مش كفاية لوحده. الحل الحقيقي جاي في RAG وtools.</li>
-  <li><b>minimal مقابل high:</b> قارن توكنز التفكير والوقت، وهل الترتيب طلع صح في الحالتين. الإجابة الصح من الأرخص للأغلى: الأول (10800)، وبعده التاني (10925)، وبعده التالت (11000). المسألة فيها فخ، لأن الموبايل اللي سعره الأصلي أعلى طلع الأرخص بعد الخصم.</li>
+  <li><b>low مقابل high:</b> قارن توكنز التفكير والوقت، وهل الترتيب طلع صح في الحالتين. الإجابة الصح من الأرخص للأغلى: الأول (10800)، وبعده التاني (10925)، وبعده التالت (11000). المسألة فيها فخ، لأن الموبايل اللي سعره الأصلي أعلى طلع الأرخص بعد الخصم.</li>
 </ul>
 
 <h2>4. شات بيفتكر <span class="min">7 دقايق</span></h2>
@@ -233,7 +258,7 @@ system = &quot;انت بتحلل رسايل عملاء محل موبايلات �
 rows = []
 for i, msg in enumerate(messages, 1):
     t = time.time()
-    r = ask(f&quot;رسالة العميل:\n{msg}&quot;, system=system, schema=Order, thinking=&quot;minimal&quot;)
+    r = ask(f&quot;رسالة العميل:\n{msg}&quot;, system=system, schema=Order, thinking=&quot;low&quot;)
     try:
         order = Order.model_validate_json(r.output_text)     # بنتأكد إن الـ JSON مطابق للـ schema
     except ValidationError as e:
@@ -280,7 +305,7 @@ print(f&quot;\n✅ اتحفظ {len(rows)} طلب في orders.csv&quot;)</pre>
   <li>شغّل الـ 3 ملفات وسجّل: وقت كل رد، وعدد التوكنز، والفرق بين minimal وhigh.</li>
   <li><b>أول eval ليك:</b> لكل رسالة من الـ 8 اكتب بإيدك الإجابة الصح (intent وproduct وbudget)، وقارنها بالـ CSV. الموديل جاب كام صح من 8؟ وفين غلط؟</li>
   <li>زوّد 10 رسايل حقيقية الشكل من اللي بتشوفها في المحل (من غير أسماء أو أرقام عملاء) وشوف الأداء.</li>
-  <li>شغّل <code>03_extract_orders.py</code> مرة بـ <code>thinking="minimal"</code> ومرة بـ <code>"medium"</code>. الدقة اتحسنت؟ والوقت زاد قد إيه؟ يستاهل؟</li>
+  <li>شغّل <code>03_extract_orders.py</code> مرة بـ <code>thinking="low"</code> ومرة بـ <code>"high"</code>. الدقة اتحسنت؟ والوقت زاد قد إيه؟ يستاهل؟</li>
   <li>اعمل commit، واتأكد بـ <code>git status</code> إن <code>.env</code> مش ظاهر.</li>
 </ul>
 

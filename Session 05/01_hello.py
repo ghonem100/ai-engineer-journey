@@ -17,7 +17,7 @@ print("📊", usage_line(r, time.time() - t), "\n")
 
 # 3) نفس السؤال الصعب بمستويين تفكير، ولاحظ الفرق في التوكنز والوقت
 q = "عندي 3 موبايلات: الأول بـ 12000 وخصمه 10%، والتاني بـ 11500 وخصمه 5%، والتالت بـ 11000 من غير خصم. رتّبهم من الأرخص للأغلى بعد الخصم."
-for level in ["minimal", "high"]:
+for level in ["low", "high"]:
     t = time.time()
     r = ask(q, thinking=level)
     print(f"── thinking_level = {level} ──\n{r.output_text}")
