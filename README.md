@@ -25,6 +25,7 @@
 | الجلسة | الموضوع | الكود |
 |---|---|---|
 | [08](Session%2008) | Embeddings + **semantic search** من الصفر، ومقارنة مع البحث بالكلمات | `03_embed_search.py` · `knowledge.md` |
+| [09](Session%2009) | **RAG كامل**: hybrid search (RRF)، إجابات بمصادر، eval بـ Hit@2، وRAG كـ tool في مساعد المحل | `rag.py` · `01_eval_retrieval.py` · `assistant.py` |
 
 ## 🏆 مشروع المرحلة 2: مساعد رسايل المحل
 

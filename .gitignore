@@ -8,3 +8,4 @@ __pycache__/
 orders.csv
 log.csv
 approvals.csv
+embeddings_cache.json
