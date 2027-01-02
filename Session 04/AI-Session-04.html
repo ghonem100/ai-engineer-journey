@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الجلسة 4 — إزاي الموديلات الكبيرة بتتدرّب</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#16213e; --red:#e94560; --soft:#f4f6fb; --line:#dfe3ee; }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Kufi Arabic", sans-serif; color:#1d2333; line-height:1.9; font-size:13.5px; margin:0; background:#fff; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px; }
+  header { background: var(--navy); color:#fff; border-radius:14px; padding:26px 28px; margin-bottom:22px; }
+  header .tag { display:inline-block; background:var(--red); color:#fff; padding:2px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+  header h1 { margin:10px 0 4px; font-size:26px; line-height:1.5; }
+  header p { margin:0; opacity:.85; font-size:13px; }
+  h2 { color: var(--navy); font-size:19px; border-right:5px solid var(--red); padding-right:10px; margin:28px 0 10px; page-break-after: avoid; }
+  h2 .min { color: var(--red); font-size:12.5px; font-weight:600; margin-right:6px; }
+  h3 { color: var(--navy); font-size:15px; margin:16px 0 6px; }
+  .box { background: var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; page-break-inside: avoid; }
+  .box.red { border-right:4px solid var(--red); }
+  .box.navy { border-right:4px solid var(--navy); }
+  .box b.t { color: var(--red); }
+  pre { direction:ltr; text-align:left; background:#0f1629; color:#e8ecf6; border-radius:10px; padding:14px 16px; font-size:11.5px; line-height:1.6; overflow-x:auto; font-family: Consolas, "DejaVu Sans Mono", monospace; page-break-inside: avoid; white-space: pre-wrap; }
+  pre .c { color:#7f8db3; }
+  code { direction:ltr; unicode-bidi: embed; background:#eef1f8; padding:1px 6px; border-radius:5px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; page-break-inside: avoid; }
+  th { background:var(--navy); color:#fff; padding:7px 10px; text-align:right; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fafbfe; }
+  ul, ol { padding-right: 22px; margin:6px 0; }
+  li { margin:3px 0; }
+  .agenda td:first-child { width:70px; color:var(--red); font-weight:700; }
+  .diagram { margin:10px 0; page-break-inside: avoid; }
+  .check li { list-style:none; }
+  .check li::before { content:"☐ "; color: var(--red); }
+  footer { margin-top:30px; text-align:center; color:#8a93a8; font-size:11px; border-top:1px solid var(--line); padding-top:10px; }
+  .ltr { direction:ltr; unicode-bidi: embed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">مسار AI Engineer · المرحلة 1 · الجلسة 4</span>
+  <h1>إزاي الموديلات الكبيرة بتتدرّب؟<br>Pre-training ← SFT ← RL ← Reasoning</h1>
+  <p>60 دقيقة · محتاج: PyTorch + ملفات الجلسة (<span class="ltr">gpt_core.py · rl_demo.py · shop_chats.txt</span>) · وقت التجربة: حوالي 3 دقايق على CPU</p>
+</header>
+
+<div class="box navy">
+  <b>هتطلع من الجلسة دي بـ:</b>
+  <ul>
+    <li>تفهم المراحل اللي بيعدي عليها أي موديل لحد ما يبقى Claude أو GPT اللي بتكلمه.</li>
+    <li>تعرف الفرق بين <b>base model</b> و<b>instruct model</b>، وتعرف إن الـ mini-GPT بتاعك base model.</li>
+    <li>تفهم موديلات الـ <b>reasoning</b> بتفكر ليه، واتدرّبت إزاي، وإمتى تستخدمها.</li>
+    <li>تعمل تجربة <b>RL</b> بنفسك: الموديل يطلع من دقة 2% لـ 87% من غير ما تديله ولا إجابة صح جاهزة.</li>
+  </ul>
+</div>
+
+<table class="agenda">
+  <tr><th>الوقت</th><th>الجزء</th></tr>
+  <tr><td>10 د</td><td>1. الصورة الكبيرة: مراحل التدريب</td></tr>
+  <tr><td>8 د</td><td>2. Base model vs Instruct model</td></tr>
+  <tr><td>10 د</td><td>3. موديلات الـ Reasoning</td></tr>
+  <tr><td>22 د</td><td>4. التجربة: RL على الـ mini-GPT بتاعك</td></tr>
+  <tr><td>10 د</td><td>5. الدروس للشغل + الواجب</td></tr>
+</table>
+
+<h2>1. الصورة الكبيرة: مراحل التدريب <span class="min">10 دقايق</span></h2>
+
+<div class="diagram">
+<svg viewBox="0 0 780 170" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Noto Kufi Arabic" font-size="13">
+  <defs><marker id="a4" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e94560"/></marker></defs>
+  <g text-anchor="middle">
+    <rect x="590" y="20" width="180" height="110" rx="12" fill="#16213e"/>
+    <text x="680" y="48" fill="#fff" font-weight="700">1. Pre-training</text>
+    <text x="680" y="72" fill="#cfd6ea" font-size="11">تريليونات توكنز من النت والكتب</text>
+    <text x="680" y="92" fill="#cfd6ea" font-size="11">المهمة: توقّع التوكن الجاي</text>
+    <text x="680" y="116" fill="#e94560" font-size="11">← base model بيكمّل الكلام</text>
+
+    <rect x="395" y="20" width="175" height="110" rx="12" fill="#16213e"/>
+    <text x="482" y="48" fill="#fff" font-weight="700">2. SFT</text>
+    <text x="482" y="72" fill="#cfd6ea" font-size="11">أمثلة سؤال ← إجابة كويسة</text>
+    <text x="482" y="92" fill="#cfd6ea" font-size="11">مكتوبة أو متراجعة بعناية</text>
+    <text x="482" y="116" fill="#e94560" font-size="11">← بيتعلم يبقى مساعد</text>
+
+    <rect x="200" y="20" width="175" height="110" rx="12" fill="#16213e"/>
+    <text x="287" y="48" fill="#fff" font-weight="700">3. RL من التفضيلات</text>
+    <text x="287" y="72" fill="#cfd6ea" font-size="11">إجابتين: أنهي أحسن؟</text>
+    <text x="287" y="92" fill="#cfd6ea" font-size="11">RLHF / RLAIF / مبادئ مكتوبة</text>
+    <text x="287" y="116" fill="#e94560" font-size="11">← مفيد وأمين وآمن</text>
+
+    <rect x="10" y="20" width="170" height="110" rx="12" fill="#e94560"/>
+    <text x="95" y="48" fill="#fff" font-weight="700">4. RL بمكافأة تتأكد</text>
+    <text x="95" y="72" fill="#ffe3e8" font-size="11">رياضة، كود بـ tests، مهام</text>
+    <text x="95" y="92" fill="#ffe3e8" font-size="11">الإجابة صح ولا غلط؟</text>
+    <text x="95" y="116" fill="#fff" font-size="11">← reasoning وagents</text>
+  </g>
+  <g stroke="#e94560" stroke-width="2" marker-end="url(#a4)">
+    <line x1="588" y1="75" x2="576" y2="75"/><line x1="393" y1="75" x2="381" y2="75"/><line x1="198" y1="75" x2="186" y2="75"/>
+  </g>
+  <text x="390" y="158" text-anchor="middle" fill="#16213e" font-size="12">المرحلة 1 هي اللي بتاكل أغلب الـ compute · المراحل اللي بعدها هي اللي بتحدد شخصية الموديل وسلوكه</text>
+</svg>
+</div>
+
+<table>
+  <tr><th>المرحلة</th><th>الداتا</th><th>الموديل بيتعلم إيه</th><th>عملناها فين؟</th></tr>
+  <tr><td><b>Pre-training</b></td><td>نص خام ضخم</td><td>اللغة، والحقائق، وأنماط الكود، وإزاي العالم شغال</td><td>الجلسة 3: الـ mini-GPT اتعلم من 3000 محادثة</td></tr>
+  <tr><td><b>SFT</b> (Supervised Fine-Tuning)</td><td>آلاف لعشرات آلاف المحادثات النموذجية</td><td>شكل المساعد: يرد على السؤال، يتبع التعليمات، يرفض الحاجات الضارة</td><td>هنعمله في المرحلة 6 (LoRA)</td></tr>
+  <tr><td><b>RL من التفضيلات</b></td><td>بشر أو موديلات بتقارن بين إجابتين</td><td>إيه الإجابة اللي الناس بتفضّلها: أوضح، وأصدق، وأأمن</td><td>—</td></tr>
+  <tr><td><b>RL بمكافأة تتأكد</b></td><td>مسائل ليها إجابة نقدر نتحقق منها</td><td>يفكر خطوة بخطوة، ويراجع نفسه، ويصلّح غلطه</td><td><b>النهارده</b></td></tr>
+</table>
+
+<h2>2. Base model vs Instruct model <span class="min">8 دقايق</span></h2>
+<p>الـ base model مش "مساعد"، هو آلة بتكمّل النص وخلاص. لو كتبتله سؤال، ممكن يكمّل بأسئلة تانية بدل ما يجاوب، لأن ده اللي بيحصل كتير في النصوص اللي اتعلم منها.</p>
+
+<table>
+  <tr><th>الدخل</th><th>Base model ممكن يكمّل كده</th><th>Instruct model</th></tr>
+  <tr><td>"إزاي أغير بطارية الايفون؟"</td><td>"...وإزاي أعرف إن البطارية بايظة؟ وإيه أحسن مكان في القاهرة؟" (كمّل كأنها صفحة أسئلة في منتدى)</td><td>بيجاوب بخطوات ويحذّرك من المخاطر</td></tr>
+</table>
+
+<div class="box red"><b class="t">الـ mini-GPT بتاعك base model:</b> لو كتبتله <code>"عميل: عندك ايفون 14؟"</code> هيكمّل المحادثة كلها، سطر البياع وسطر العميل الجاي كمان. مايعرفش إنه "البياع" وبس. الـ SFT هو اللي بيعلّم الموديل دوره ويخليه يقف.</div>
+
+<p><b>في الشغل:</b> كل الموديلات اللي هتستخدمها من الـ APIs، زي Claude وGPT وGemini، هي instruct models عدّت على كل المراحل. الـ base models بتلاقيها غالبًا في الموديلات المفتوحة (open weights)، وبتستخدمها لما تيجي تعمل fine-tuning لحاجة خاصة بيك.</p>
+
+<h2>3. موديلات الـ Reasoning <span class="min">10 دقايق</span></h2>
+
+<h3>الفكرة</h3>
+<p>في الجلسة 1 شفنا إن الموديل بيكتب توكن ورا توكن، وكل توكن بياخد نفس كمية الحساب تقريبًا. يعني لو جاوب على طول، بيبقى عنده "حساب" محدود جدًا يفكر بيه في مسألة صعبة.</p>
+<p>موديلات الـ reasoning بتكتب <b>توكنز تفكير</b> الأول: تحلل المسألة، وتجرّب، وتكتشف غلطها، وتصلّحه، وبعدين تكتب الإجابة. كل توكن تفكير بيدي الموديل فرصة إنه يحسب أكتر. ده اللي بيتقال عليه <b>test-time compute</b>: بدل ما نكبّر الموديل، بنخليه يفكر أطول.</p>
+
+<h3>اتدرّبت إزاي؟</h3>
+<p>بالمرحلة 4: الموديل بيحل آلاف المسائل اللي إجابتها ممكن تتأكد، زي رياضة ليها رقم صح، أو كود عليه tests لازم تعدّي. الإجابة الصح بتاخد مكافأة، والتدريب بيقوّي طرق التفكير اللي وصلت للإجابة الصح. محدش بيكتبله "إزاي يفكر"، هو بيكتشف لوحده إن المراجعة وتجربة أكتر من طريقة بيجيبوا مكافأة أكتر.</p>
+
+<h3>إمتى تستخدمها في الشغل؟</h3>
+<table>
+  <tr><th>استخدم reasoning / effort عالي</th><th>استخدم موديل سريع / effort قليل</th></tr>
+  <tr><td>مسائل فيها خطوات كتير: تحليل، وتخطيط، وكود صعب، وdebugging</td><td>تصنيف رسايل العملاء، واستخراج بيانات، وترجمة، وتلخيص بسيط</td></tr>
+  <tr><td>Agents بتاخد قرارات في مهام طويلة</td><td>ردود chat سريعة، والعميل مستني</td></tr>
+  <tr><td>الغلطة تكلفتها عالية</td><td>حجم كبير والتكلفة مهمة</td></tr>
+</table>
+<div class="box navy">معظم الـ APIs دلوقتي بتديك تحكّم في كمية التفكير، باسم effort أو thinking budget. توكنز التفكير بتتحسب عليك، فمتشغّلهاش على أعلى مستوى في كل حاجة، واختار حسب المهمة.</div>
+
+<h2>4. التجربة: RL على الـ mini-GPT بتاعك <span class="min">22 دقيقة</span></h2>
+
+<p>هنعمل نسخة مصغّرة من المرحلة 4:</p>
+<ol>
+  <li>ندرّب الموديل pre-training <b>قصير عمدًا</b> (250 خطوة بس) علشان يبقى عارف الشكل بس مش حافظ الأسعار.</li>
+  <li>نعمل <b>reward function</b>: 1 لو السعر صح حسب الكتالوج، و0 لو غلط.</li>
+  <li>نخلي الموديل يجرّب 32 إجابة لكل موبايل، <b>نحتفظ بالصح بس</b>، وندرّبه عليها. ونكرر.</li>
+</ol>
+<p>الطريقة دي اسمها <b>rejection sampling</b> أو <b>expert iteration</b>، وهي من أبسط صور الـ RL. الفكرة نفسها مستخدمة فعلًا في تدريب موديلات الـ reasoning، جنب طرق أعقد زي PPO وGRPO.</p>
+
+<h3>الـ reward function: قلب الـ RL</h3>
+<pre>catalog = {"ايفون 15": 42000, "ايفون 15 برو": 55000, "ايفون 14": 33000, ...}
+
+def reward(phone, completion):
+    """1 لو السعر صح، 0 لو غلط"""
+    m = re.match(r"\s*(\d+)", completion)
+    return 1.0 if m and int(m.group(1)) == catalog[phone] else 0.0</pre>
+
+<h3>حلقة الـ RL</h3>
+<pre>N = 32                                         <span class="c"># عدد المحاولات لكل موبايل</span>
+for rnd in range(1, 6):
+    good = []
+    for ph in catalog:
+        for c in sample(model, ph, N):         <span class="c"># 1) جرّب</span>
+            if reward(ph, c) == 1.0:           <span class="c"># 2) قيّم</span>
+                good.append(prompt_for(ph) + c)
+    for _ in range(60):                        <span class="c"># 3) اتعلم من الصح بس</span>
+        batch = [good[i] for i in torch.randint(len(good), (16,))]
+        ...
+        _, loss = model(x[:, :-1], y[:, :-1])
+        opt.zero_grad(); loss.backward(); opt.step()</pre>
+<p>الكود الكامل في <code>rl_demo.py</code>، والموديل نفسه في <code>gpt_core.py</code> (نفس موديل الجلسة 3 بالظبط).</p>
+
+<div class="box"><b>الناتج من تشغيل فعلي:</b>
+<pre>Pre-training خلص · loss 0.233 · 18s
+دقة الأسعار بعد الـ pre-training:
+   ايفون 15                                  0%
+   ايفون 15 برو                              0%
+   ايفون 14                                  0%
+   سامسونج اس 24                             0%
+   سامسونج ايه 55                            0%
+   شاومي ريدمي نوت 13   █                    6%
+   اوبو رينو 11                              0%
+   ريلمي سي 67          █                    6%
+   الإجمالي: 2%
+
+Round 1: لقينا 20 إجابة صح من 256 · الدقة دلوقتي 84%
+Round 2: لقينا 214 إجابة صح من 256 · الدقة دلوقتي 88%
+Round 3: لقينا 222 إجابة صح من 256 · الدقة دلوقتي 87%
+Round 4: لقينا 221 إجابة صح من 256 · الدقة دلوقتي 86%
+Round 5: لقينا 223 إجابة صح من 256 · الدقة دلوقتي 88%
+
+الدقة النهائية لكل موبايل:
+   ايفون 15             ████████████████████ 100%
+   ايفون 15 برو                              0%
+   ايفون 14             ████████████████████ 100%
+   سامسونج اس 24        ████████████████████ 100%
+   سامسونج ايه 55       ████████████████████ 100%
+   شاومي ريدمي نوت 13   ████████████████████ 100%
+   اوبو رينو 11         ████████████████████ 100%
+   ريلمي سي 67          ██████████████████   94%
+   الإجمالي: 87%</pre>
+<p style="margin:0">الأرقام عندك هتطلع مختلفة شوية، لأن فيه عشوائية، بس الشكل العام هيبقى قريب.</p></div>
+
+<h3>اقرا النتيجة صح</h3>
+<ul>
+  <li><b>من 2% لـ 87% في 5 rounds:</b> وإحنا ماكتبناش للموديل ولا إجابة صح. هو اللي جرّب، والـ reward function قالت له مين الصح.</li>
+  <li><b>Round 1 هو الأهم:</b> 20 إجابة صح بس من 256 كانوا كفاية. الموديل كان "عارف" الأسعار جوّاه بشكل ضعيف من الـ pre-training، والـ RL قوّى الإشارة دي.</li>
+  <li><b>"ايفون 15 برو" فضل 0%:</b> الموديل عمره ماطلّع السعر الصح بتاعه ولا مرة، فمكانش فيه حاجة يتعلم منها. ده أهم قيد في الـ RL: <b>بيقوّي اللي الموديل بيعمله صح أحيانًا، لكن مش بيعلّمه حاجة جديدة خالص</b>. وغالبًا كمان اتلخبط بينه وبين "ايفون 15" لأن الاسمين بيبدأوا بنفس الحروف.</li>
+</ul>
+
+<h2>5. الدروس للشغل <span class="min">5 دقايق</span></h2>
+<ul>
+  <li><b>الـ Evals بتاعتك = reward functions:</b> نفس دالة <code>reward</code> دي هي اللي هتكتب زيها في المرحلة 5 علشان تقيس الـ agent بتاعك. اللي مش بيتقاس مش بيتحسّن.</li>
+  <li><b>Reward hacking:</b> لو المكافأة غلط، الموديل هيتعلم يغش. مثلًا لو كافأته على "أي رقم بعد كلمة سعره"، هيتعلم يكتب أي رقم. الموديلات الكبيرة بتعمل نفس الحكاية بطرق أذكى، زي إنها تعدّل الـ tests بدل ما تصلح الكود.</li>
+  <li><b>الـ Exploration:</b> زي "ايفون 15 برو"، لو الموديل مش بيعرف يعمل المهمة خالص، لا RL ولا prompting هيحلها. ساعتها محتاج تديله المعلومة (RAG) أو أداة (tools).</li>
+  <li><b>اختار الموديل صح:</b> reasoning للمهام الصعبة، وسريع ورخيص للمهام البسيطة الكتير. ده قرار هتاخده في كل مشروع.</li>
+</ul>
+
+<h2>الواجب قبل الجلسة 5</h2>
+<ul class="check">
+  <li>شغّل <code>rl_demo.py</code> وسجّل الدقة قبل وبعد، ولكل موبايل.</li>
+  <li><b>جرّب reward hacking بنفسك:</b> غيّر الـ reward إنه يرجّع 1 لأي رقم مكوّن من 5 أرقام. خلي الـ reward الجديد هو اللي بيختار الإجابات في الـ RL، وقيس بالـ reward الأصلي (اعمل دالتين: <code>reward_hack</code> و<code>reward</code>). الدرجة حسب الـ reward الجديد هتطلع عالية أوي، بس الدقة الحقيقية هتطلع أقل منها بكتير. ليه؟</li>
+  <li>زوّد <code>N</code> من 32 لـ 128. "ايفون 15 برو" اتحسن؟ (ده exploration أكتر.)</li>
+  <li>غيّر الـ pre-training من 250 خطوة لـ 100. الـ RL لسه بيشتغل؟ ولو لأ، ليه؟</li>
+  <li>اعمل commit للجلسة.</li>
+</ul>
+
+<h2>المصطلحات</h2>
+<table>
+  <tr><th>المصطلح</th><th>المعنى ببساطة</th></tr>
+  <tr><td class="ltr">Base model</td><td>موديل بعد الـ pre-training بس، بيكمّل النص ومش مساعد</td></tr>
+  <tr><td class="ltr">SFT / Instruction tuning</td><td>تدريب على أمثلة محادثات نموذجية علشان يبقى مساعد</td></tr>
+  <tr><td class="ltr">RLHF</td><td>RL من تقييمات البشر: أنهي إجابة أحسن</td></tr>
+  <tr><td class="ltr">Reward function</td><td>دالة بتدي الإجابة درجة، والموديل بيتعلم يعلّي الدرجة دي</td></tr>
+  <tr><td class="ltr">Verifiable reward</td><td>مكافأة نقدر نتأكد منها أوتوماتيك: رقم صح، أو tests بتعدّي</td></tr>
+  <tr><td class="ltr">Rejection sampling</td><td>جرّب كتير، احتفظ بالصح، واتدرّب عليه</td></tr>
+  <tr><td class="ltr">Test-time compute</td><td>إن الموديل يفكر أكتر وقت الإجابة بدل ما يبقى أكبر</td></tr>
+  <tr><td class="ltr">Reward hacking</td><td>الموديل يلاقي طريقة يعلّي بيها المكافأة من غير ما يعمل المطلوب</td></tr>
+</table>
+
+<div class="box navy"><b>خلصت المرحلة 1 🎉</b> دلوقتي انت فاهم الـ LLM من جوه: التوكنز، والـ attention، والتدريب، والـ RL. من الجلسة 5 هنبدأ المرحلة 2: نستخدم الموديلات الكبيرة الحقيقية من Python عن طريق الـ APIs، ونتعلم structured outputs وcontext engineering.</div>
+
+<footer>مسار AI Engineer 2027 · غنيم · الجلسة 4 — الجلسة الجاية: أول برنامج Python بيكلم Claude/Gemini API + structured outputs</footer>
+</div>
+</body>
+</html>

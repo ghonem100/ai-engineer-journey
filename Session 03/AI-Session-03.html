@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الجلسة 3 — نبني mini-GPT بإيدينا</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#16213e; --red:#e94560; --soft:#f4f6fb; --line:#dfe3ee; }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Kufi Arabic", sans-serif; color:#1d2333; line-height:1.9; font-size:13.5px; margin:0; background:#fff; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px; }
+  header { background: var(--navy); color:#fff; border-radius:14px; padding:26px 28px; margin-bottom:22px; }
+  header .tag { display:inline-block; background:var(--red); color:#fff; padding:2px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+  header h1 { margin:10px 0 4px; font-size:26px; line-height:1.5; }
+  header p { margin:0; opacity:.85; font-size:13px; }
+  h2 { color: var(--navy); font-size:19px; border-right:5px solid var(--red); padding-right:10px; margin:28px 0 10px; page-break-after: avoid; }
+  h2 .min { color: var(--red); font-size:12.5px; font-weight:600; margin-right:6px; }
+  h3 { color: var(--navy); font-size:15px; margin:16px 0 6px; }
+  .box { background: var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; page-break-inside: avoid; }
+  .box.red { border-right:4px solid var(--red); }
+  .box.navy { border-right:4px solid var(--navy); }
+  .box b.t { color: var(--red); }
+  pre { direction:ltr; text-align:left; background:#0f1629; color:#e8ecf6; border-radius:10px; padding:14px 16px; font-size:11.5px; line-height:1.6; overflow-x:auto; font-family: Consolas, "DejaVu Sans Mono", monospace; page-break-inside: avoid; white-space: pre-wrap; }
+  pre .c { color:#7f8db3; }
+  code { direction:ltr; unicode-bidi: embed; background:#eef1f8; padding:1px 6px; border-radius:5px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; page-break-inside: avoid; }
+  th { background:var(--navy); color:#fff; padding:7px 10px; text-align:right; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fafbfe; }
+  ul, ol { padding-right: 22px; margin:6px 0; }
+  li { margin:3px 0; }
+  .agenda td:first-child { width:70px; color:var(--red); font-weight:700; }
+  .diagram { margin:10px 0; page-break-inside: avoid; }
+  .check li { list-style:none; }
+  .check li::before { content:"☐ "; color: var(--red); }
+  footer { margin-top:30px; text-align:center; color:#8a93a8; font-size:11px; border-top:1px solid var(--line); padding-top:10px; }
+  .ltr { direction:ltr; unicode-bidi: embed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">مسار AI Engineer · المرحلة 1 · الجلسة 3</span>
+  <h1>نبني mini-GPT بإيدينا<br>من الصفر لموديل بيرد على العملاء</h1>
+  <p>60 دقيقة · محتاج: Python + PyTorch (<span class="ltr">pip install torch</span>) · وقت التدريب: حوالي دقيقتين ونص على لابتوب عادي من غير GPU</p>
+</header>
+
+<div class="box navy">
+  <b>هتطلع من الجلسة دي بـ:</b>
+  <ul>
+    <li>GPT حقيقي شغال، كتبته بنفسك في حوالي 150 سطر، فيه نفس مكونات Claude وGPT بالظبط بس أصغر بملايين المرات.</li>
+    <li>تفهم التدريب عمليًا: الـ loss، والـ backpropagation، والـ optimizer، والفرق بين train وval.</li>
+    <li>تشوف بعينك الـ context window بيفرق إزاي، بتجربة بتكسر الموديل.</li>
+    <li>تفهم ليه الموديلات بتخترع أرقام (hallucination)، وده أهم درس عملي للشغل.</li>
+  </ul>
+</div>
+
+<table class="agenda">
+  <tr><th>الوقت</th><th>الجزء</th></tr>
+  <tr><td>5 د</td><td>0. حل واجب الجلسة 2</td></tr>
+  <tr><td>10 د</td><td>1. الداتا والـ tokenizer والـ batches</td></tr>
+  <tr><td>15 د</td><td>2. الموديل: من numpy لـ PyTorch</td></tr>
+  <tr><td>10 د</td><td>3. التدريب: loss وbackprop</td></tr>
+  <tr><td>15 د</td><td>4. النتايج + تجربة كسر الـ context</td></tr>
+  <tr><td>5 د</td><td>5. الدرس الأهم: الموديل حافظ مش فاهم</td></tr>
+</table>
+
+<h2>0. حل واجب الجلسة 2 <span class="min">5 دقايق</span></h2>
+<p>المطلوب كان إن "وبيسأل" تبص على "العميل". الفكرة إننا نضيف خاصية رابعة "فاعل؟"، ونخلّي الفعل يدوّر على فاعل، زي ما الضمير بيدوّر على منتج.</p>
+<pre><span class="c"># hw2_solution.py (الجزء المهم)</span>
+<span class="c"># خاصية رابعة: [منتج؟ , فعل؟ , ضمير؟ , فاعل؟]</span>
+X = np.array([
+    [0, 0, 0, 1],   <span class="c"># العميل  ← فاعل</span>
+    [0, 1, 0, 0],   <span class="c"># عايز</span>
+    [1, 0, 0, 0],   <span class="c"># ايفون</span>
+    [0, 1, 0, 0],   <span class="c"># وبيسأل  ← فعل</span>
+    [0, 0, 0, 0],   <span class="c"># عن</span>
+    [0, 0, 1, 0],   <span class="c"># سعره</span>
+], dtype=float)
+
+Wk = np.zeros((4, 4)); Wk[0, 0] = 5; Wk[3, 1] = 5   <span class="c"># المنتج يعلن "منتج"، والفاعل يعلن "فاعل"</span>
+Wq = np.zeros((4, 4)); Wq[2, 0] = 1; Wq[1, 1] = 1   <span class="c"># الضمير يدوّر على منتج، والفعل يدوّر على فاعل</span></pre>
+<pre>'وبيسأل' بتبص أكتر على 'العميل' بنسبة 0.98
+'سعره' بتبص أكتر على 'ايفون' بنسبة 0.97</pre>
+<div class="box red"><b class="t">لاحظ:</b> نفس المصفوفتين عملوا علاقتين مختلفتين في نفس الوقت. في الموديل الحقيقي، كل رأس attention بيتعلم علاقات زي دي لوحده من الداتا.</div>
+
+<h2>1. الداتا والـ tokenizer والـ batches <span class="min">10 دقايق</span></h2>
+
+<h3>الداتا: محادثات محل موبايلات</h3>
+<p>شغّل <code>make_data.py</code> الأول. هيولّد ملف <code>shop_chats.txt</code> فيه 3000 محادثة (حوالي 450 ألف حرف) بالشكل ده:</p>
+<pre>عميل: السلام عليكم
+بياع: اتفضل يا باشا
+عميل: عندك اوبو رينو 11؟
+بياع: ايوه موجود، سعره 15000 جنيه
+عميل: فيه ضمان؟
+بياع: ضمان سنة من الوكيل
+عميل: تمام هاخده
+بياع: مستنيك</pre>
+<p>كل موبايل ليه سعر ثابت في الداتا. يعني لو الموديل اتعلم صح، المفروض يربط اسم الموبايل بسعره.</p>
+
+<h3>الـ tokenizer: على مستوى الحرف</h3>
+<p>علشان نبسّط، كل حرف هيبقى توكن. الـ vocab كله 45 حرف بس (حروف عربي وأرقام ومسافة وعلامات).</p>
+<pre>chars = sorted(set(text))
+stoi = {c: i for i, c in enumerate(chars)}     <span class="c"># حرف ← رقم</span>
+itos = {i: c for c, i in stoi.items()}         <span class="c"># رقم ← حرف</span>
+encode = lambda s: [stoi[c] for c in s]
+decode = lambda ids: "".join(itos[i] for i in ids)</pre>
+
+<h3>الـ batches: إزاي بنعمل أمثلة التدريب</h3>
+<pre>def get_batch(split):
+    d = train_data if split == "train" else val_data
+    ix = torch.randint(len(d) - block_size, (batch_size,))
+    x = torch.stack([d[i:i + block_size] for i in ix])
+    y = torch.stack([d[i + 1:i + block_size + 1] for i in ix])   <span class="c"># الهدف = نفس النص متزحلق حرف</span>
+    return x, y</pre>
+<div class="box">
+<b>الفكرة الذكية:</b> قطعة واحدة طولها 64 حرف فيها <b>64 مثال تدريب</b> في نفس الوقت:
+بعد "ع" ← "م"، وبعد "عم" ← "ي"، وبعد "عمي" ← "ل"... وده ممكن بسبب الـ causal mask، لأن كل مكان مش شايف اللي بعده.
+</div>
+<p>وبنقسم الداتا 90% للتدريب و10% للاختبار (val). الموديل مش بيتدرّب أبدًا على الـ 10% دول، فبيقولولنا هل بيتعلم بجد ولا بيحفظ.</p>
+
+<h2>2. الموديل: من numpy لـ PyTorch <span class="min">15 دقيقة</span></h2>
+<p>هتلاقي نفس اللي كتبناه في الجلسة 2، بس PyTorch بيحسب الـ gradients لوحده.</p>
+
+<h3>رأس attention واحد</h3>
+<pre>class Head(nn.Module):
+    def __init__(self, head_size):
+        super().__init__()
+        self.key   = nn.Linear(n_embd, head_size, bias=False)
+        self.query = nn.Linear(n_embd, head_size, bias=False)
+        self.value = nn.Linear(n_embd, head_size, bias=False)
+        self.register_buffer("tril", torch.tril(torch.ones(block_size, block_size)))
+
+    def forward(self, x):
+        B, T, C = x.shape
+        k, q, v = self.key(x), self.query(x), self.value(x)
+        wei = q @ k.transpose(-2, -1) * k.shape[-1] ** -0.5          <span class="c"># Q·Kᵀ / √d</span>
+        wei = wei.masked_fill(self.tril[:T, :T] == 0, float("-inf"))  <span class="c"># causal mask</span>
+        wei = F.softmax(wei, dim=-1)
+        return wei @ v</pre>
+
+<h3>الـ Block والموديل كامل</h3>
+<pre>class Block(nn.Module):
+    def forward(self, x):
+        x = x + self.attn(self.ln1(x))     <span class="c"># التوكنز بتتكلم مع بعض + residual</span>
+        x = x + self.ff(self.ln2(x))       <span class="c"># كل توكن بيفكر لوحده + residual</span>
+        return x
+
+class MiniGPT(nn.Module):
+    def forward(self, idx, targets=None):
+        B, T = idx.shape
+        x = self.tok_emb(idx) + self.pos_emb(torch.arange(T))   <span class="c"># معنى الحرف + مكانه</span>
+        logits = self.head(self.ln_f(self.blocks(x)))           <span class="c"># 3 blocks ← احتمالات</span>
+        ...</pre>
+
+<table>
+  <tr><th>الحاجة الجديدة</th><th>ليه موجودة</th></tr>
+  <tr><td class="ltr">pos_emb</td><td>الـ attention لوحده مايعرفش الترتيب، فبنضيف embedding لكل مكان (الحرف الأول، والتاني...).</td></tr>
+  <tr><td class="ltr">MultiHead</td><td>4 رؤوس، كل رأس حجمه 96 ÷ 4 = 24، وبعدين بنلزقهم جنب بعض.</td></tr>
+  <tr><td class="ltr">Dropout</td><td>بيطفي جزء عشوائي من الأرقام وقت التدريب عشان الموديل مايحفظش أوي.</td></tr>
+  <tr><td class="ltr">head (Linear)</td><td>بيحوّل الـ vector لـ 45 رقم، رقم لكل حرف ممكن، وده الـ logits.</td></tr>
+</table>
+
+<div class="box navy"><b>الحجم:</b> الموديل ده فيه <b>349,677 parameter</b>. الموديلات الكبيرة فيها مئات المليارات، يعني أكبر بأكتر من مليون مرة، بس الكود في الأساس نفس الشكل.</div>
+
+<h2>3. التدريب: loss وbackprop <span class="min">10 دقايق</span></h2>
+<pre>opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
+for step in range(1501):
+    xb, yb = get_batch("train")
+    _, loss = model(xb, yb)          <span class="c"># 1) توقّع واحسب الغلط</span>
+    opt.zero_grad(set_to_none=True)
+    loss.backward()                  <span class="c"># 2) احسب كل parameter يتحرك في أنهي اتجاه</span>
+    opt.step()                       <span class="c"># 3) حرّك الـ parameters خطوة صغيرة</span></pre>
+
+<ul>
+  <li><b>الـ loss (cross-entropy):</b> بيقيس الموديل كان متفاجئ قد إيه بالحرف الصح. لو اداله احتمال عالي يبقى الـ loss صغير.</li>
+  <li><b>loss.backward():</b> ده بالظبط اللي بيشرحه Karpathy في micrograd، الـ chain rule على كل الشبكة.</li>
+  <li><b>AdamW:</b> نسخة ذكية من gradient descent، وهي اللي بيتدرّب بيها معظم الـ LLMs.</li>
+</ul>
+
+<div class="box"><b>الناتج من تشغيل فعلي (CPU، نواتين):</b>
+<pre>عدد الحروف في الـ vocab: 45  ·  عدد الـ parameters: 349,677
+step     0 · train loss 3.929 · val loss 3.927 · 1s
+step   250 · train loss 0.177 · val loss 0.179 · 23s
+step   500 · train loss 0.144 · val loss 0.145 · 46s
+step  1000 · train loss 0.131 · val loss 0.132 · 96s
+step  1500 · train loss 0.128 · val loss 0.130 · 143s</pre>
+<ul>
+  <li><b>3.93 في الأول:</b> ده بالظبط ln(45)، يعني الموديل بيخمّن عشوائي بين 45 حرف.</li>
+  <li><b>train ≈ val:</b> الموديل مش بيحفظ الداتا، هو بيتعلم الأنماط.</li>
+  <li><b>الـ loss نزل أوي (0.13):</b> لأن الداتا بتاعتنا متكررة ومولّدة من قوالب. على نص طبيعي الرقم هيبقى أعلى بكتير.</li>
+</ul></div>
+
+<h2>4. النتايج + تجربة كسر الـ context <span class="min">15 دقيقة</span></h2>
+
+<h3>قبل التدريب</h3>
+<pre>عميل: عندك ايفون 14؟
+بياع: ايوه موجود، سعره
+2وجيءم8زثس4طحك،ةه4ضـ6عض؟ع9ةجا078:وطدضنصـ</pre>
+
+<h3>بعد التدريب (block_size = 64)</h3>
+<pre>عميل: عندك ايفون 14؟
+بياع: ايوه موجود، سعره 33000 جنيه       ← صح ✓
+عميل: فيه ضمان؟
+بياع: ضمان سنتين من ال
+
+عميل: عندك سامسونج اس 24؟
+بياع: ايوه موجود، سعره 38000 جنيه       ← صح ✓
+عميل: ممكن خصم؟
+بياع: اخرك 32500 جنيه                   ← غلط ✗ (لاحظه، هنرجعله)
+
+عميل: عايز باور بانك
+بياع: موجود، بـ 1100 جنيه              ← صح ✓</pre>
+
+<p>الموديل ربط كل موبايل بسعره، مع إن اسم الموبايل بيبقى قبل السعر بحوالي 30 حرف. ده الـ attention شغال: وهو بيكتب السعر، بيرجع يبص على اسم الموبايل.</p>
+
+<h3>التجربة: نصغّر الـ context لـ 8 حروف بس</h3>
+<p>غيّر <code>block_size = 64</code> لـ <code>block_size = 8</code> ودرّب تاني. ده الناتج من تشغيل فعلي:</p>
+<pre>train loss 0.520 · val loss 0.511       ← أعلى بـ 4 مرات
+
+عميل: عندك ايفون 14؟
+بياع: ايوه موجود، سعره 15000 جنيه       ← غلط ✗
+عميل: ازيك يا باشا
+عميل: السلام اتفضل                      ← المحادثة اتلخبطت
+
+عميل: عندك سامسونج اس 24؟
+بياع: ايوه موجود، سعره 110000 جنيه      ← رقم مش موجود أصلًا ✗
+
+عميل: عايز باور بانك
+بياع: رينو 1100 جنيه                    ← خلط بين المنتجات</pre>
+
+<div class="box red"><b class="t">ليه؟</b> وهو بيكتب السعر، اسم الموبايل بقى بره آخر 8 حروف. الموديل <b>مش شايفه أصلًا</b>، فبيخمّن أي رقم شكله سعر. وده نفس اللي بيحصل في الموديلات الكبيرة لما المعلومة تبقى بره الـ context، أو لما الـ context يتملي لدرجة إن المعلومة تضيع جواه.</div>
+
+<h2>5. الدرس الأهم: الموديل حافظ مش فاهم <span class="min">5 دقايق</span></h2>
+<p>ارجع لـ "اخرك 32500 جنيه". السعر 38000، والخصم في الداتا دايمًا 500 أو 1000 أو 1500، يعني الصح يبقى 36500 أو 37000 أو 37500. الموديل طلّع رقم <b>شكله مقنع بس غلط</b>.</p>
+<ul>
+  <li>الموديل اتعلم <b>شكل</b> الرد: "اخرك ... جنيه علشان خاطرك".</li>
+  <li>لكن ماتعلمش <b>العملية الحسابية</b>، لأنه بيكتب حرف ورا حرف حسب الاحتمالات.</li>
+  <li>ده بالظبط الـ <b>hallucination</b> في Claude وGPT: كلام بثقة كاملة، بالشكل الصح، والمعلومة نفسها غلط.</li>
+</ul>
+<div class="box navy"><b>وده سبب وجود باقي المسار:</b>
+<ul>
+  <li><b>RAG</b> (المرحلة 3): بدل ما الموديل يفتكر السعر، نجيبله السعر الحقيقي من الداتابيز ونحطه في الـ context.</li>
+  <li><b>Tools / Agents</b> (المرحلة 4): بدل ما الموديل يحسب الخصم في دماغه، يستدعي function بتحسبه صح.</li>
+  <li><b>Evals</b> (المرحلة 5): نكتشف الأخطاء دي بشكل منظم قبل ما العميل يكتشفها.</li>
+</ul></div>
+
+<h2>الواجب قبل الجلسة 4</h2>
+<ul class="check">
+  <li>شغّل <code>make_data.py</code> وبعده <code>mini_gpt.py</code>، وسجّل الـ loss النهائي والوقت اللي أخده على جهازك.</li>
+  <li>جرّب <code>block_size = 8</code> وشوف الأسعار باظت. وبعدين جرّب 16 و32: من أنهي رقم الأسعار بتبقى صح؟</li>
+  <li>غيّر <code>n_layer</code> من 3 لـ 1. الـ loss اتأثر قد إيه؟</li>
+  <li>جرّب temperature = 0.1 و1.5 في دالة <code>complete</code>، وشوف الفرق في الأسعار والكلام.</li>
+  <li>كمّل فيديو Karpathy "Let's build GPT". دلوقتي هتفهم كل سطر فيه لأنك كتبته بنفسك.</li>
+  <li>اعمل commit للجلسة على الـ repo. ملف <code>mini_gpt.pt</code> حجمه صغير، بس ضيف <code>*.pt</code> للـ <code>.gitignore</code> عشان تتعود.</li>
+</ul>
+
+<h2>المصطلحات</h2>
+<table>
+  <tr><th>المصطلح</th><th>المعنى ببساطة</th></tr>
+  <tr><td class="ltr">Loss / Cross-entropy</td><td>رقم بيقيس الموديل متفاجئ قد إيه بالإجابة الصح</td></tr>
+  <tr><td class="ltr">Backpropagation</td><td>حساب كل parameter مسؤول قد إيه عن الغلط</td></tr>
+  <tr><td class="ltr">Optimizer (AdamW)</td><td>الطريقة اللي بنعدّل بيها الـ parameters عشان الغلط يقل</td></tr>
+  <tr><td class="ltr">Train / Val split</td><td>داتا للتدريب وداتا للاختبار، عشان نعرف الموديل اتعلم ولا حفظ</td></tr>
+  <tr><td class="ltr">Positional embedding</td><td>vector بيقول للموديل كل توكن واقع في أنهي مكان</td></tr>
+  <tr><td class="ltr">Hallucination</td><td>الموديل يطلّع معلومة غلط بثقة وبالشكل الصح</td></tr>
+</table>
+
+<footer>مسار AI Engineer 2027 · غنيم · الجلسة 3 — الجلسة الجاية: إزاي الموديلات الكبيرة بتتدرّب (pre-training ← instruction tuning ← RL) وليه موديلات الـ reasoning بتفكر</footer>
+</div>
+</body>
+</html>

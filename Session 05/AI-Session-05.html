@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الجلسة 5 — أول برنامج بيكلم موديل حقيقي</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#16213e; --red:#e94560; --soft:#f4f6fb; --line:#dfe3ee; }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Kufi Arabic", sans-serif; color:#1d2333; line-height:1.9; font-size:13.5px; margin:0; background:#fff; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px; }
+  header { background: var(--navy); color:#fff; border-radius:14px; padding:26px 28px; margin-bottom:22px; }
+  header .tag { display:inline-block; background:var(--red); color:#fff; padding:2px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+  header h1 { margin:10px 0 4px; font-size:26px; line-height:1.5; }
+  header p { margin:0; opacity:.85; font-size:13px; }
+  h2 { color: var(--navy); font-size:19px; border-right:5px solid var(--red); padding-right:10px; margin:28px 0 10px; page-break-after: avoid; }
+  h2 .min { color: var(--red); font-size:12.5px; font-weight:600; margin-right:6px; }
+  h3 { color: var(--navy); font-size:15px; margin:16px 0 6px; page-break-after: avoid; break-after: avoid; }
+  .box { background: var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; page-break-inside: avoid; }
+  .box.red { border-right:4px solid var(--red); }
+  .box.navy { border-right:4px solid var(--navy); }
+  .box b.t { color: var(--red); }
+  pre { direction:ltr; text-align:left; background:#0f1629; color:#e8ecf6; border-radius:10px; padding:14px 16px; font-size:11.5px; line-height:1.6; overflow-x:auto; font-family: Consolas, "DejaVu Sans Mono", monospace; page-break-inside: avoid; white-space: pre-wrap; }
+  pre .c { color:#7f8db3; }
+  code { direction:ltr; unicode-bidi: embed; background:#eef1f8; padding:1px 6px; border-radius:5px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; page-break-inside: avoid; }
+  th { background:var(--navy); color:#fff; padding:7px 10px; text-align:right; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fafbfe; }
+  ul, ol { padding-right: 22px; margin:6px 0; }
+  li { margin:3px 0; }
+  .agenda td:first-child { width:70px; color:var(--red); font-weight:700; }
+  .diagram { margin:10px 0; page-break-inside: avoid; }
+  .check li { list-style:none; }
+  .check li::before { content:"☐ "; color: var(--red); }
+  footer { margin-top:30px; text-align:center; color:#8a93a8; font-size:11px; border-top:1px solid var(--line); padding-top:10px; }
+  .ltr { direction:ltr; unicode-bidi: embed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">مسار AI Engineer · المرحلة 2 · الجلسة 5</span>
+  <h1>أول برنامج بيكلم موديل حقيقي<br>Gemini API + Structured Outputs</h1>
+  <p>60 دقيقة · محتاج: Python + API key مجاني من Google AI Studio · <span class="ltr">pip install google-genai pydantic python-dotenv</span></p>
+</header>
+
+<div class="box navy">
+  <b>هتطلع من الجلسة دي بـ:</b>
+  <ul>
+    <li>تكلم موديل كبير من Python، وتتحكم في شخصيته (system instruction) وفي كمية تفكيره.</li>
+    <li>تبني شات بيفتكر المحادثة، وتفهم "الذاكرة" دي بتشتغل إزاي فعلًا.</li>
+    <li>تحوّل رسايل عملاء مكتوبة بالعامية لـ <b>JSON منظم</b> مضمون الشكل، وتحفظها في CSV يفتح على Excel.</li>
+    <li>تعرف تتعامل مع الـ rate limits والأخطاء، وتحافظ على الـ API key بتاعك.</li>
+  </ul>
+</div>
+
+<table class="agenda">
+  <tr><th>الوقت</th><th>الجزء</th></tr>
+  <tr><td>3 د</td><td>0. فكرة واجب الجلسة 4</td></tr>
+  <tr><td>10 د</td><td>1. الإعداد: المفتاح والمكتبات والأمان</td></tr>
+  <tr><td>10 د</td><td>2. <span class="ltr">llm.py</span>: مكان واحد لكل الكلام مع الـ API</td></tr>
+  <tr><td>10 د</td><td>3. أول كلام: system instruction ومستويات التفكير</td></tr>
+  <tr><td>7 د</td><td>4. شات بيفتكر</td></tr>
+  <tr><td>15 د</td><td>5. Structured outputs: من رسايل العملاء لـ CSV</td></tr>
+  <tr><td>5 د</td><td>6. دروس للشغل + الواجب</td></tr>
+</table>
+
+<h2>0. فكرة واجب الجلسة 4 <span class="min">3 دقايق</span></h2>
+<p>في تجربة الـ reward hacking، الموديل خد مكافأة على <b>أي رقم من 5 أرقام</b>، فاتعلم يطلّع أرقام شكلها أسعار وخلاص. الدرجة على الـ reward الغلط عليت أوي، بس الدقة الحقيقية فضلت واطية. <b>الموديل بيتعلم اللي بتقيسه، مش اللي في دماغك.</b> افتكر الجملة دي في المرحلة 5 لما نكتب الـ evals.</p>
+
+<h2>1. الإعداد <span class="min">10 دقايق</span></h2>
+<ol>
+  <li>ادخل <span class="ltr">aistudio.google.com</span> بحساب Google، واعمل <b>Get API key</b>.</li>
+  <li>في فولدر الجلسة، انسخ ملف <code>.env.example</code> باسم <code>.env</code>، وحط المفتاح فيه:
+    <pre>GEMINI_API_KEY=AIza........</pre></li>
+  <li>ثبّت المكتبات:
+    <pre>pip install google-genai pydantic python-dotenv</pre></li>
+</ol>
+
+<div class="box red"><b class="t">3 قواعد أمان، ملهمش استثناء:</b>
+<ul>
+  <li><b>المفتاح عمره مايتكتب جوه الكود.</b> مكانه ملف <code>.env</code> بس. ملف الـ <code>.gitignore</code> عندك فيه <code>.env</code> أصلًا، وده كويس 👌</li>
+  <li>لو المفتاح اترفع على GitHub بالغلط، <b>امسحه من AI Studio واعمل واحد جديد فورًا</b>. فيه bots بتلف على GitHub وتلقط المفاتيح دي في دقايق.</li>
+  <li><b>الـ free tier:</b> صفحة أسعار Google بتقول إن داتا الـ free tier ممكن تُستخدم في تحسين منتجاتهم. فمتبعتش بيانات عملاء حقيقية، زي أرقام تليفونات أو أسماء، وانت لسه على الـ free tier. استخدم داتا تجريبية زي اللي في الجلسة دي.</li>
+</ul></div>
+
+<h2>2. <span class="ltr">llm.py</span>: مكان واحد لكل الكلام مع الـ API <span class="min">10 دقايق</span></h2>
+<p>بدل ما نكرر نفس الكود في كل ملف، بنحط كل التعامل مع الـ API في ملف واحد. ده بيسهّل حاجتين: لو حبيت تغيّر الموديل، أو تنقل لـ Claude أو OpenAI بعدين، بتعدّل في مكان واحد بس.</p>
+<pre># llm.py — كل الكلام مع الـ API في مكان واحد
+import os, time
+from dotenv import load_dotenv
+from google import genai
+from google.genai import errors
+
+load_dotenv()                                   # بيقرا GEMINI_API_KEY من ملف .env
+MODEL = &quot;gemini-3.8-flash&quot;                      # لو طلعلك 404، شوف أسماء الموديلات المتاحة في Google AI Studio
+
+client = genai.Client(api_key=os.environ[&quot;GEMINI_API_KEY&quot;])
+
+def ask(prompt, system=None, thinking=&quot;low&quot;, schema=None, previous_id=None, retries=4):
+    &quot;&quot;&quot;ابعت سؤال للموديل ورجّع الـ interaction كله. بيعيد المحاولة لو الـ API قال استنى (429) أو وقع (5xx).&quot;&quot;&quot;
+    kwargs = dict(model=MODEL, input=prompt, generation_config={&quot;thinking_level&quot;: thinking})
+    if system:
+        kwargs[&quot;system_instruction&quot;] = system
+    if schema:
+        kwargs[&quot;response_format&quot;] = {&quot;type&quot;: &quot;text&quot;, &quot;mime_type&quot;: &quot;application/json&quot;,
+                                     &quot;schema&quot;: schema.model_json_schema()}
+    if previous_id:
+        kwargs[&quot;previous_interaction_id&quot;] = previous_id
+
+    for attempt in range(retries):
+        try:
+            return client.interactions.create(**kwargs)
+        except errors.APIError as e:
+            if e.code == 429 or e.code &gt;= 500:
+                wait = 2 ** attempt * 5                 # 5، 10، 20، 40 ثانية
+                print(f&quot;   ⏳ الـ API رجّع {e.code}، هستنى {wait} ثانية وأحاول تاني...&quot;)
+                time.sleep(wait)
+            else:
+                raise                                   # أي غلط تاني (مفتاح غلط، طلب غلط) نوقف ونشوفه
+    raise RuntimeError(&quot;فشلت كل المحاولات&quot;)
+
+def usage_line(interaction, seconds=None):
+    u = interaction.usage
+    parts = []
+    if u:
+        parts.append(f&quot;دخل {u.total_input_tokens} توكن · خرج {u.total_output_tokens} توكن&quot;)
+        if u.total_thought_tokens:
+            parts.append(f&quot;تفكير {u.total_thought_tokens} توكن&quot;)
+    if seconds is not None:
+        parts.append(f&quot;{seconds:.1f} ثانية&quot;)
+    return &quot; · &quot;.join(parts)</pre>
+
+<table>
+  <tr><th>الحتة</th><th>بتعمل إيه</th></tr>
+  <tr><td class="ltr">MODEL</td><td>اسم الموديل في متغيّر واحد. الأسماء بتتغيّر كل كام شهر، فلو طلعلك خطأ 404 بص على قايمة الموديلات في AI Studio وغيّر السطر ده بس.</td></tr>
+  <tr><td class="ltr">client.interactions.create</td><td>الـ endpoint الحالي في مكتبة <span class="ltr">google-genai</span> لكلام الموديلات.</td></tr>
+  <tr><td class="ltr">system_instruction</td><td>تعليمات ثابتة بتحدد الموديل هو مين وبيرد إزاي. الموديل بيديها أولوية عن رسالة المستخدم.</td></tr>
+  <tr><td class="ltr">thinking_level</td><td>كمية التفكير: <span class="ltr">minimal / low / medium / high / xhigh</span>. تفكير أكتر يعني دقة أعلى في المسائل الصعبة، بس توكنز ووقت أكتر.</td></tr>
+  <tr><td class="ltr">retry + backoff</td><td>لو الـ API رجّع 429 (كتير عليا، استنى) أو 5xx (مشكلة عندهم)، بنستنى وقت بيتضاعف وبنحاول تاني. ده موجود في أي كود production.</td></tr>
+</table>
+
+<div class="box navy"><b>temperature فين؟</b> اتعلمناها في الجلسة 1، بس توثيق Google بيقول إن موديلات Gemini 3.6 وما بعدها بتتجاهل <code>temperature</code> و<code>top_p</code>. الموديلات الجديدة بقت بتظبط العشوائية لوحدها، وبقى الأهم هو مستوى التفكير. ودي حاجة بتحصل كتير في المجال ده: اللي اتعلمته من 6 شهور ممكن يتغيّر، فارجع للتوثيق دايمًا.</div>
+
+<h2>3. أول كلام <span class="min">10 دقايق</span></h2>
+<pre># 01_hello.py — أول كلام مع موديل حقيقي
+import time
+from llm import ask, usage_line
+
+# 1) سؤال عادي
+t = time.time()
+r = ask(&quot;اشرح في جملتين يعني إيه API لصاحب محل موبايلات&quot;)
+print(r.output_text)
+print(&quot;📊&quot;, usage_line(r, time.time() - t), &quot;\n&quot;)
+
+# 2) نفس السؤال بس مع system instruction: بنحدد للموديل هو مين وبيتكلم إزاي
+system = &quot;انت بياع في محل موبايلات في شبين الكوم. بترد بالعامية المصرية، باختصار وبأدب، ومن غير ما تخترع أسعار.&quot;
+t = time.time()
+r = ask(&quot;عندك ايفون 15 بكام؟&quot;, system=system)
+print(r.output_text)
+print(&quot;📊&quot;, usage_line(r, time.time() - t), &quot;\n&quot;)
+
+# 3) نفس السؤال الصعب بمستويين تفكير، ولاحظ الفرق في التوكنز والوقت
+q = &quot;عندي 3 موبايلات: الأول بـ 12000 وخصمه 10%، والتاني بـ 11500 وخصمه 5%، والتالت بـ 11000 من غير خصم. رتّبهم من الأرخص للأغلى بعد الخصم.&quot;
+for level in [&quot;minimal&quot;, &quot;high&quot;]:
+    t = time.time()
+    r = ask(q, thinking=level)
+    print(f&quot;── thinking_level = {level} ──\n{r.output_text}&quot;)
+    print(&quot;📊&quot;, usage_line(r, time.time() - t), &quot;\n&quot;)</pre>
+<p>شغّله: <code>python 01_hello.py</code>. ولاحظ 3 حاجات:</p>
+<ul>
+  <li><b>الـ system instruction</b> غيّرت الأسلوب كله، من شرح عام لرد بياع بالعامية.</li>
+  <li><b>"من غير ما تخترع أسعار":</b> شوف الموديل هيعمل إيه لما يتسأل عن سعر مش عارفه. ده أول دفاع ضد الـ hallucination اللي شفناه في الجلسة 3، بس مش كفاية لوحده. الحل الحقيقي جاي في RAG وtools.</li>
+  <li><b>minimal مقابل high:</b> قارن توكنز التفكير والوقت، وهل الترتيب طلع صح في الحالتين. الإجابة الصح من الأرخص للأغلى: الأول (10800)، وبعده التاني (10925)، وبعده التالت (11000). المسألة فيها فخ، لأن الموبايل اللي سعره الأصلي أعلى طلع الأرخص بعد الخصم.</li>
+</ul>
+
+<h2>4. شات بيفتكر <span class="min">7 دقايق</span></h2>
+<pre># 02_chat.py — شات بيفتكر المحادثة
+from llm import ask
+
+system = &quot;انت بياع في محل موبايلات في شبين الكوم. بترد بالعامية المصرية وباختصار.&quot;
+print(&quot;اكتب رسالتك (أو &#x27;خروج&#x27; علشان تقفل)\n&quot;)
+
+last_id = None
+while True:
+    msg = input(&quot;انت: &quot;).strip()
+    if msg in (&quot;خروج&quot;, &quot;exit&quot;, &quot;&quot;):
+        break
+    r = ask(msg, system=system, previous_id=last_id)   # بنقول للـ API: كمّل على المحادثة اللي فاتت
+    last_id = r.id
+    print(&quot;البياع:&quot;, r.output_text, &quot;\n&quot;)</pre>
+<p>جرّب: "عندك ايفون 15؟" وبعدها "وبكام الجراب بتاعه؟". الموديل هيفهم إن "بتاعه" يعني الايفون 15.</p>
+
+<div class="box red"><b class="t">افتكر الجلسة 1:</b> الموديل نفسه <b>مالوش ذاكرة</b>. اللي بيحصل إن <code>previous_interaction_id</code> بيخلّي سيرفر Google يحط المحادثة اللي فاتت كلها في الـ context بتاع كل رسالة جديدة. يعني:
+<ul style="margin-bottom:0">
+  <li>كل رسالة بتتكلف أكتر من اللي قبلها، لأن الـ context بيكبر.</li>
+  <li>المحادثات الطويلة أوي بتبطّأ، وبتزوّد احتمال إن الموديل ينسى حاجات من النص.</li>
+  <li>البديل إنك تبعت التاريخ كله بنفسك (<code>store=False</code>)، وده بيديك تحكّم كامل: تقدر تلخّص الرسايل القديمة أو تشيلها. وده جوهر الـ context engineering في الجلسة الجاية.</li>
+</ul></div>
+
+<h2>5. Structured outputs: من رسايل العملاء لـ CSV <span class="min">15 دقيقة</span></h2>
+<p>ده أهم جزء في الجلسة، وأكتر حاجة هتستخدمها في الشغل. بدل ما الموديل يرد بكلام حر، بنديله <b>schema</b>، والـ API بيضمن إن الرد JSON مطابق ليه.</p>
+<pre># 03_extract_orders.py — نحوّل رسايل العملاء العشوائية لبيانات منظمة
+import csv, time
+from typing import Literal, Optional
+from pydantic import BaseModel, Field, ValidationError
+from llm import ask
+
+class Order(BaseModel):
+    intent: Literal[&quot;شراء&quot;, &quot;سؤال عن سعر&quot;, &quot;صيانة&quot;, &quot;شكوى&quot;, &quot;تاني&quot;] = Field(description=&quot;العميل عايز إيه&quot;)
+    product: Optional[str] = Field(description=&quot;اسم المنتج أو الموديل لو مذكور، وإلا null&quot;)
+    budget_egp: Optional[int] = Field(description=&quot;الميزانية بالجنيه لو مذكورة، كرقم صحيح، وإلا null&quot;)
+    quantity: int = Field(description=&quot;الكمية، ولو مش مذكورة يبقى 1&quot;)
+    urgent: bool = Field(description=&quot;true لو العميل مستعجل&quot;)
+    summary: str = Field(description=&quot;ملخص الطلب في جملة قصيرة بالعامية&quot;)
+
+messages = [
+    &quot;عندك ايفون 15 برو ماكس؟ وبكام لو سمحت&quot;,
+    &quot;عايز موبايل للحاجة في حدود 5 آلاف، يكون صوته عالي&quot;,
+    &quot;الشاشة اتكسرت والموبايل سامسونج ايه 54، محتاجه ضروري النهارده&quot;,
+    &quot;اشتريت منكم شاحن امبارح ومش شغال خالص 😡&quot;,
+    &quot;محتاج 3 جرابات لايفون 13&quot;,
+    &quot;انتو فاتحين الجمعة؟&quot;,
+    &quot;بكام البطارية الاصلي لريدمي نوت 12؟ ولو غيرتها النهارده هتاخد قد ايه&quot;,
+    &quot;عايز اجيب موبايل لابني في الثانوية ميزانيتي 8000 ومش مستعجل&quot;,
+]
+
+system = &quot;انت بتحلل رسايل عملاء محل موبايلات مصري. استخرج البيانات بدقة. متخمنش حاجة مش مكتوبة.&quot;
+
+rows = []
+for i, msg in enumerate(messages, 1):
+    t = time.time()
+    r = ask(f&quot;رسالة العميل:\n{msg}&quot;, system=system, schema=Order, thinking=&quot;minimal&quot;)
+    try:
+        order = Order.model_validate_json(r.output_text)     # بنتأكد إن الـ JSON مطابق للـ schema
+    except ValidationError as e:
+        print(f&quot;⚠️ الرسالة {i}: الرد مش مطابق للـ schema\n{e}&quot;)
+        continue
+    print(f&quot;{i}. [{order.intent}] {order.summary}  ({time.time() - t:.1f}s)&quot;)
+    rows.append({&quot;message&quot;: msg, **order.model_dump()})
+
+with open(&quot;orders.csv&quot;, &quot;w&quot;, newline=&quot;&quot;, encoding=&quot;utf-8-sig&quot;) as f:   # utf-8-sig علشان Excel يقرا العربي صح
+    w = csv.DictWriter(f, fieldnames=[&quot;message&quot;, *Order.model_fields])
+    w.writeheader()
+    w.writerows(rows)
+print(f&quot;\n✅ اتحفظ {len(rows)} طلب في orders.csv&quot;)</pre>
+
+<h3>اقرا الـ schema صح</h3>
+<table>
+  <tr><th>الحقل</th><th>النوع</th><th>ليه بالشكل ده</th></tr>
+  <tr><td class="ltr">intent</td><td class="ltr">Literal[...]</td><td>بنجبر الموديل يختار من 5 اختيارات بس، فمستحيل يخترع تصنيف جديد. وده بيخلّي الـ CSV ينفع تعمل عليه فلتر ورسوم.</td></tr>
+  <tr><td class="ltr">product / budget_egp</td><td class="ltr">Optional</td><td>مش كل رسالة فيها منتج أو ميزانية. لو الحقل إجباري، الموديل هيضطر يخمّن، وده بالظبط الـ hallucination اللي بنهرب منه.</td></tr>
+  <tr><td class="ltr">quantity</td><td class="ltr">int</td><td>رقم صحيح بالفعل مش "تلاتة". ومكتوب في الوصف القيمة الافتراضية.</td></tr>
+  <tr><td class="ltr">Field(description=...)</td><td>—</td><td>الوصف بيتبعت للموديل جوه الـ schema، فهو الـ prompt بتاع كل حقل. اكتبه بوضوح.</td></tr>
+</table>
+
+<div class="box"><b>شكل الناتج المتوقع</b> (الملخصات بالظبط هتختلف عندك):
+<pre>1. [سؤال عن سعر] بيسأل على سعر ايفون 15 برو ماكس
+2. [شراء] عايز موبايل لوالدته في حدود 5000 بصوت عالي
+3. [صيانة] شاشة سامسونج ايه 54 مكسورة ومستعجل
+...
+✅ اتحفظ 8 طلب في orders.csv</pre>
+افتح <code>orders.csv</code> على Excel، هتلاقي كل رسالة في صف، وكل حقل في عمود.</div>
+
+<div class="box navy"><b>ربطها بشغلك:</b> ده نفس اللي بيعمله الـ AI node في n8n من جوه، بس دلوقتي انت فاهمه وكاتبه بنفسك. نفس الكود ده ممكن يبقى أول خطوة في مصلحجي: رسالة واتساب توصل، تتصنّف، والطلب يتسجّل في السيستم أوتوماتيك.</div>
+
+<h2>6. دروس للشغل <span class="min">5 دقايق</span></h2>
+<ul>
+  <li><b>احسب التكلفة قبل ما تبني:</b> كل رسالة هنا حوالي 200 توكن دخل و80 خرج. اضرب في عدد الرسايل في اليوم، وبعدين في سعر التوكن، وهتعرف لو مشيت على الـ paid tier هتدفع كام في الشهر.</li>
+  <li><b>الـ Rate limits:</b> الـ free tier ليه حد للطلبات في الدقيقة وفي اليوم. لو بتعالج 1000 رسالة، لازم retry وbackoff زي اللي في <code>llm.py</code>، أو تقسّم الشغل على أيام.</li>
+  <li><b>الـ Validation دايمًا:</b> حتى مع structured outputs، اعمل <code>model_validate_json</code>. لو حاجة اتكسرت، تعرف فورًا بدل ما داتا غلط تدخل السيستم.</li>
+  <li><b>متتعلّقش بموديل واحد:</b> عشان كده عملنا <code>llm.py</code>. في الجلسات الجاية هنجرب نفس الكود مع موديلات تانية ونقارن.</li>
+</ul>
+
+<h2>الواجب قبل الجلسة 6</h2>
+<ul class="check">
+  <li>شغّل الـ 3 ملفات وسجّل: وقت كل رد، وعدد التوكنز، والفرق بين minimal وhigh.</li>
+  <li><b>أول eval ليك:</b> لكل رسالة من الـ 8 اكتب بإيدك الإجابة الصح (intent وproduct وbudget)، وقارنها بالـ CSV. الموديل جاب كام صح من 8؟ وفين غلط؟</li>
+  <li>زوّد 10 رسايل حقيقية الشكل من اللي بتشوفها في المحل (من غير أسماء أو أرقام عملاء) وشوف الأداء.</li>
+  <li>شغّل <code>03_extract_orders.py</code> مرة بـ <code>thinking="minimal"</code> ومرة بـ <code>"medium"</code>. الدقة اتحسنت؟ والوقت زاد قد إيه؟ يستاهل؟</li>
+  <li>اعمل commit، واتأكد بـ <code>git status</code> إن <code>.env</code> مش ظاهر.</li>
+</ul>
+
+<h2>المصطلحات</h2>
+<table>
+  <tr><th>المصطلح</th><th>المعنى ببساطة</th></tr>
+  <tr><td class="ltr">API key</td><td>كلمة سر بتعرّف الـ API إنك انت، وبيتحسب عليها الاستخدام</td></tr>
+  <tr><td class="ltr">System instruction</td><td>تعليمات ثابتة بتحدد دور الموديل وأسلوبه</td></tr>
+  <tr><td class="ltr">Structured output</td><td>رد مضمون إنه JSON مطابق لـ schema انت حددته</td></tr>
+  <tr><td class="ltr">Pydantic</td><td>مكتبة Python بتعرّف بيها شكل الداتا وتتأكد إنها مطابقة له</td></tr>
+  <tr><td class="ltr">Rate limit / 429</td><td>حد لعدد الطلبات؛ 429 معناها "استنى شوية"</td></tr>
+  <tr><td class="ltr">Exponential backoff</td><td>بتستنى وقت بيتضاعف بين كل محاولة والتانية</td></tr>
+  <tr><td class="ltr">Stateful / Stateless</td><td>السيرفر بيفتكر المحادثة، ولا انت اللي بتبعتها كل مرة</td></tr>
+</table>
+
+<footer>مسار AI Engineer 2027 · غنيم · الجلسة 5 — الجلسة الجاية: Context Engineering + Tool calling (الموديل يستدعي function بتاعتك)</footer>
+</div>
+</body>
+</html>

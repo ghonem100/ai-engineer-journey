@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الجلسة 6 — Context Engineering و Tool Calling</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#16213e; --red:#e94560; --soft:#f4f6fb; --line:#dfe3ee; }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Kufi Arabic", sans-serif; color:#1d2333; line-height:1.9; font-size:13.5px; margin:0; background:#fff; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px; }
+  header { background: var(--navy); color:#fff; border-radius:14px; padding:26px 28px; margin-bottom:22px; }
+  header .tag { display:inline-block; background:var(--red); color:#fff; padding:2px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+  header h1 { margin:10px 0 4px; font-size:26px; line-height:1.5; }
+  header p { margin:0; opacity:.85; font-size:13px; }
+  h2 { color: var(--navy); font-size:19px; border-right:5px solid var(--red); padding-right:10px; margin:28px 0 10px; page-break-after: avoid; }
+  h2 .min { color: var(--red); font-size:12.5px; font-weight:600; margin-right:6px; }
+  h3 { color: var(--navy); font-size:15px; margin:16px 0 6px; page-break-after: avoid; break-after: avoid; }
+  .box { background: var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:12px 0; page-break-inside: avoid; }
+  .box.red { border-right:4px solid var(--red); }
+  .box.navy { border-right:4px solid var(--navy); }
+  .box b.t { color: var(--red); }
+  pre { direction:ltr; text-align:left; background:#0f1629; color:#e8ecf6; border-radius:10px; padding:14px 16px; font-size:11.5px; line-height:1.6; overflow-x:auto; font-family: Consolas, "DejaVu Sans Mono", monospace; page-break-inside: avoid; white-space: pre-wrap; }
+  pre .c { color:#7f8db3; }
+  code { direction:ltr; unicode-bidi: embed; background:#eef1f8; padding:1px 6px; border-radius:5px; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:12.5px; page-break-inside: avoid; }
+  th { background:var(--navy); color:#fff; padding:7px 10px; text-align:right; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fafbfe; }
+  ul, ol { padding-right: 22px; margin:6px 0; }
+  li { margin:3px 0; }
+  .agenda td:first-child { width:70px; color:var(--red); font-weight:700; }
+  .diagram { margin:10px 0; page-break-inside: avoid; }
+  .check li { list-style:none; }
+  .check li::before { content:"☐ "; color: var(--red); }
+  footer { margin-top:30px; text-align:center; color:#8a93a8; font-size:11px; border-top:1px solid var(--line); padding-top:10px; }
+  .ltr { direction:ltr; unicode-bidi: embed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">مسار AI Engineer · المرحلة 2 · الجلسة 6</span>
+  <h1>Context Engineering + Tool Calling<br>الموديل يسأل الكود بتاعك بدل ما يخمّن</h1>
+  <p>60 دقيقة · محتاج: ملف <span class="ltr">.env</span> بتاع الجلسة 5 (انسخه في فولدر الجلسة دي) · نفس المكتبات</p>
+</header>
+
+<div class="box navy">
+  <b>هتطلع من الجلسة دي بـ:</b>
+  <ul>
+    <li>تفهم الـ context window كمساحة محدودة، وتعرف تقرر إيه يدخلها وإيه لأ.</li>
+    <li>تشوف بنفسك الفرق بين موديل بيخمّن السعر، وموديل عنده الكتالوج.</li>
+    <li>تبني <b>tools</b>: الموديل يطلب تشغيل function بتاعتك، وكودك ينفذها، والنتيجة ترجعله.</li>
+    <li>تكتب أول <b>agent loop</b>، وتفهم ليه قواعد البيزنس لازم تبقى في الكود مش في الـ prompt.</li>
+  </ul>
+</div>
+
+<table class="agenda">
+  <tr><th>الوقت</th><th>الجزء</th></tr>
+  <tr><td>20 د</td><td>1. Context engineering: إيه يدخل الـ context</td></tr>
+  <tr><td>25 د</td><td>2. Tool calling: الموديل يستدعي كودك</td></tr>
+  <tr><td>10 د</td><td>3. تصميم tools كويسة</td></tr>
+  <tr><td>5 د</td><td>4. الواجب</td></tr>
+</table>
+
+<h2>1. Context engineering <span class="min">20 دقيقة</span></h2>
+<p>من الجلسة 1 عارف إن الموديل مايعرفش غير اللي قدامه في الـ context. يعني كل ما تعمل تطبيق AI، انت في الحقيقة بتجاوب على سؤال واحد: <b>إيه اللي يدخل الـ context، وبأنهي شكل، وإمتى؟</b></p>
+
+<div class="diagram">
+<svg viewBox="0 0 780 200" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Noto Kufi Arabic" font-size="12">
+  <rect x="10" y="10" width="760" height="150" rx="14" fill="#f4f6fb" stroke="#16213e" stroke-width="2"/>
+  <text x="390" y="32" text-anchor="middle" fill="#16213e" font-weight="700" font-size="13">الـ Context Window: كل اللي الموديل شايفه في الطلب ده</text>
+  <g text-anchor="middle">
+    <rect x="640" y="48" width="120" height="96" rx="10" fill="#16213e"/><text x="700" y="85" fill="#fff">System</text><text x="700" y="105" fill="#cfd6ea" font-size="10">الدور والقواعد</text>
+    <rect x="510" y="48" width="120" height="96" rx="10" fill="#16213e"/><text x="570" y="85" fill="#fff">وصف الـ Tools</text><text x="570" y="105" fill="#cfd6ea" font-size="10">إيه اللي يقدر يعمله</text>
+    <rect x="380" y="48" width="120" height="96" rx="10" fill="#e94560"/><text x="440" y="85" fill="#fff">داتا / معرفة</text><text x="440" y="105" fill="#ffe3e8" font-size="10">كتالوج، مستندات</text>
+    <rect x="250" y="48" width="120" height="96" rx="10" fill="#16213e"/><text x="310" y="85" fill="#fff">أمثلة</text><text x="310" y="105" fill="#cfd6ea" font-size="10">few-shot</text>
+    <rect x="120" y="48" width="120" height="96" rx="10" fill="#16213e"/><text x="180" y="85" fill="#fff">تاريخ المحادثة</text><text x="180" y="105" fill="#cfd6ea" font-size="10">بيكبر كل رسالة</text>
+    <rect x="20" y="48" width="90" height="96" rx="10" fill="#e94560"/><text x="65" y="85" fill="#fff">الرسالة</text><text x="65" y="105" fill="#ffe3e8" font-size="10">الجديدة</text>
+  </g>
+  <text x="390" y="185" text-anchor="middle" fill="#e94560" font-size="12">كل حتة فيهم بتاكل توكنز = فلوس + وقت + انتباه الموديل. الهدف: المعلومة الصح بس، مش كل المعلومات.</text>
+</svg>
+</div>
+
+<h3>التجربة: نفس السؤال بـ 3 أنواع context</h3>
+<p>هتلاقي الكتالوج في ملف <code>catalog.py</code>: عشر منتجات، كل واحد ليه سعر ومخزون وضمان. "ايفون 15 برو" متعمّد مخزونه 0.</p>
+<pre># 01_context.py — نفس السؤال، 3 أنواع context مختلفة
+from llm import ask, tokens_in
+from catalog import catalog_as_text
+
+question = &quot;عندك ايفون 15 برو؟ وبكام؟ ولو مش موجود رشحلي حاجة قريبة في السعر&quot;
+base = &quot;انت بياع في محل موبايلات في شبين الكوم. بترد بالعامية المصرية وباختصار.&quot;
+
+# (أ) من غير أي context: الموديل هيعمل إيه في السعر؟
+r = ask(question, system=base)
+print(&quot;── (أ) من غير context ──\n&quot; + r.output_text, f&quot;\n[توكنز الدخل: {tokens_in(r)}]\n&quot;)
+
+# (ب) نحط الكتالوج كله في الـ system instruction، ومتنظّم جوه tags
+system_b = f&quot;&quot;&quot;{base}
+
+&lt;catalog&gt;
+{catalog_as_text()}
+&lt;/catalog&gt;
+
+&lt;rules&gt;
+- الأسعار والمخزون من الـ catalog بس. لو المنتج مش موجود فيه قول &quot;مش متوفر عندنا&quot;.
+- لو المخزون 0 قول إنه خلص، ورشّح بديل من الـ catalog في نفس الفئة السعرية.
+- ماتخترعش أي رقم.
+&lt;/rules&gt;&quot;&quot;&quot;
+r = ask(question, system=system_b)
+print(&quot;── (ب) الكتالوج في الـ context ──\n&quot; + r.output_text, f&quot;\n[توكنز الدخل: {tokens_in(r)}]\n&quot;)
+
+# (ج) نفس (ب) + مثال واحد للرد اللي عايزينه (few-shot)
+system_c = system_b + &quot;&quot;&quot;
+
+&lt;example&gt;
+العميل: عندك سامسونج اس 24؟
+البياع: ايوه موجود يا باشا، سعره 38000 جنيه وضمانه سنتين. تحب أحجزهولك؟
+&lt;/example&gt;&quot;&quot;&quot;
+r = ask(question, system=system_c)
+print(&quot;── (ج) context + مثال ──\n&quot; + r.output_text, f&quot;\n[توكنز الدخل: {tokens_in(r)}]&quot;)</pre>
+
+<div class="box"><b>قبل ما تشغّل، توقّع:</b>
+<ul style="margin-bottom:0">
+  <li><b>(أ):</b> هيقول سعر؟ ولو قال، هيبقى منين؟ وهيعرف إنه خلص من المخزون؟</li>
+  <li><b>(ب):</b> هيقول 55000 وإنه خلص، ويرشّح بديل في نفس الفئة؟ وتوكنز الدخل زادت قد إيه؟</li>
+  <li><b>(ج):</b> الأسلوب بقى شبه المثال؟ المثال بيعلّم الموديل <b>شكل</b> الرد، مش الأسعار.</li>
+</ul>
+اكتب توقعاتك، وبعدين شغّل وقارن.</div>
+
+<h3>مبادئ الـ context engineering</h3>
+<table>
+  <tr><th>المبدأ</th><th>يعني إيه عمليًا</th></tr>
+  <tr><td><b>حط الحقيقة، متطلبهاش من الذاكرة</b></td><td>الأسعار والمخزون وسياسات المحل لازم تدخل الـ context. الموديل مايعرفش أسعار محلك، ولو سألته هيخترع.</td></tr>
+  <tr><td><b>نظّم بـ tags</b></td><td>زي <code>&lt;catalog&gt;</code> و<code>&lt;rules&gt;</code>، عشان الموديل يفرّق بين الداتا والتعليمات.</td></tr>
+  <tr><td><b>مثال واحد أحسن من فقرة وصف</b></td><td>لو عايز أسلوب معيّن، ورّيه مثال بدل ما تشرحه.</td></tr>
+  <tr><td><b>أقل أحسن</b></td><td>كل توكن زيادة بيتدفع تمنه، وبيبطّأ، وبيشتت انتباه الموديل. افتكر الجلسة 2: الـ attention بيتوزع على كل حاجة في الـ context.</td></tr>
+  <tr><td><b>الحاجات الثابتة في الأول</b></td><td>الـ system والكتالوج في الأول، والرسالة المتغيرة في الآخر، عشان الـ prompt caching يشتغل (الجلسة 2).</td></tr>
+</table>
+
+<div class="box red"><b class="t">المشكلة:</b> الكتالوج هنا 10 منتجات. محل حقيقي فيه 2000 صنف، وممكن كل صنف بـ 5 ألوان. لو حطيتهم كلهم في الـ context مع كل رسالة، هتدفع كتير أوي، والموديل هيتوه. الحل إن الموديل <b>يطلب</b> المعلومة اللي محتاجها وبس، وده الـ tool calling.</div>
+
+<h2>2. Tool calling: الموديل يستدعي كودك <span class="min">25 دقيقة</span></h2>
+
+<div class="diagram">
+<svg viewBox="0 0 780 170" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Noto Kufi Arabic" font-size="12">
+  <defs><marker id="a6" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e94560"/></marker></defs>
+  <g text-anchor="middle">
+    <rect x="640" y="50" width="130" height="66" rx="10" fill="#16213e"/><text x="705" y="78" fill="#fff">رسالة العميل</text><text x="705" y="98" fill="#cfd6ea" font-size="10">+ وصف الـ tools</text>
+    <rect x="460" y="50" width="140" height="66" rx="10" fill="#e94560"/><text x="530" y="78" fill="#fff">الموديل يقرر</text><text x="530" y="98" fill="#ffe3e8" font-size="10">"شغّلي get_product"</text>
+    <rect x="280" y="50" width="140" height="66" rx="10" fill="#16213e"/><text x="350" y="78" fill="#fff">كودك ينفّذ</text><text x="350" y="98" fill="#cfd6ea" font-size="10">الداتابيز الحقيقية</text>
+    <rect x="100" y="50" width="140" height="66" rx="10" fill="#16213e"/><text x="170" y="78" fill="#fff">النتيجة ترجع</text><text x="170" y="98" fill="#cfd6ea" font-size="10">function_result</text>
+    <rect x="10" y="50" width="60" height="66" rx="10" fill="#e94560"/><text x="40" y="88" fill="#fff">الرد</text>
+  </g>
+  <g stroke="#e94560" stroke-width="2" marker-end="url(#a6)">
+    <line x1="638" y1="83" x2="606" y2="83"/><line x1="458" y1="83" x2="426" y2="83"/><line x1="278" y1="83" x2="246" y2="83"/><line x1="98" y1="83" x2="76" y2="83"/>
+  </g>
+  <path d="M170,118 C170,155 530,155 530,120" fill="none" stroke="#16213e" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a6)"/>
+  <text x="350" y="160" text-anchor="middle" fill="#16213e" font-size="11">ممكن يطلب tool تاني بعد ما يشوف النتيجة ← ده الـ agent loop</text>
+  <text x="390" y="30" text-anchor="middle" fill="#16213e" font-weight="700" font-size="13">الموديل عمره ما بيشغّل حاجة بنفسه، هو بيطلب، وكودك هو اللي بينفّذ</text>
+</svg>
+</div>
+
+<h3>الخطوة 1: الـ functions الحقيقية</h3>
+<pre># ───────── 1) الـ functions الحقيقية (الكود بتاعك) ─────────
+def get_product(name: str) -&gt; dict:
+    key = find(name)
+    if not key:
+        return {&quot;found&quot;: False, &quot;message&quot;: f&quot;مفيش منتج اسمه &#x27;{name}&#x27; في الكتالوج&quot;}
+    exact = key == name.strip().replace(&quot;أ&quot;, &quot;ا&quot;).replace(&quot;إ&quot;, &quot;ا&quot;)
+    return {&quot;found&quot;: True, &quot;name&quot;: key, &quot;exact_match&quot;: exact, **CATALOG[key]}   # exact_match=False يعني لقينا أقرب حاجة، مش نفس الاسم
+
+def calc_discount(price: int, percent: float) -&gt; dict:
+    if not 0 &lt;= percent &lt;= 10:
+        return {&quot;error&quot;: &quot;أقصى خصم مسموح 10%&quot;}          # قاعدة بيزنس الكود هو اللي بيفرضها
+    final = round(price * (1 - percent / 100))
+    return {&quot;price&quot;: price, &quot;percent&quot;: percent, &quot;final_price&quot;: final, &quot;saved&quot;: price - final}
+
+def find_alternatives(max_price: int) -&gt; dict:
+    items = [{&quot;name&quot;: n, **d} for n, d in CATALOG.items() if d[&quot;price&quot;] &lt;= max_price and d[&quot;stock&quot;] &gt; 0]
+    return {&quot;alternatives&quot;: sorted(items, key=lambda x: -x[&quot;price&quot;])[:3]}
+
+FUNCTIONS = {&quot;get_product&quot;: get_product, &quot;calc_discount&quot;: calc_discount, &quot;find_alternatives&quot;: find_alternatives}</pre>
+<p>لاحظ: <code>calc_discount</code> نفسها بترفض أي خصم أكتر من 10%. القاعدة دي جوه الكود، مش في الـ prompt.</p>
+
+<h3>الخطوة 2: نوصف الـ functions للموديل</h3>
+<pre># ───────── 2) وصف الـ functions للموديل (ده الـ prompt بتاع كل tool) ─────────
+TOOLS = [
+    {&quot;type&quot;: &quot;function&quot;, &quot;name&quot;: &quot;get_product&quot;,
+     &quot;description&quot;: &quot;بيجيب سعر منتج ومخزونه وضمانه من كتالوج المحل. استخدمه قبل ما تقول أي سعر أو تأكد إن حاجة موجودة.&quot;,
+     &quot;parameters&quot;: {&quot;type&quot;: &quot;object&quot;,
+                    &quot;properties&quot;: {&quot;name&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;اسم المنتج زي ما العميل كتبه، مثلا &#x27;ايفون 15&#x27;&quot;}},
+                    &quot;required&quot;: [&quot;name&quot;]}},
+    {&quot;type&quot;: &quot;function&quot;, &quot;name&quot;: &quot;calc_discount&quot;,
+     &quot;description&quot;: &quot;بيحسب السعر بعد الخصم. استخدمه دايمًا بدل ما تحسب بنفسك. أقصى خصم 10%.&quot;,
+     &quot;parameters&quot;: {&quot;type&quot;: &quot;object&quot;,
+                    &quot;properties&quot;: {&quot;price&quot;: {&quot;type&quot;: &quot;integer&quot;, &quot;description&quot;: &quot;السعر الأصلي بالجنيه&quot;},
+                                   &quot;percent&quot;: {&quot;type&quot;: &quot;number&quot;, &quot;description&quot;: &quot;نسبة الخصم، من 0 لـ 10&quot;}},
+                    &quot;required&quot;: [&quot;price&quot;, &quot;percent&quot;]}},
+    {&quot;type&quot;: &quot;function&quot;, &quot;name&quot;: &quot;find_alternatives&quot;,
+     &quot;description&quot;: &quot;بيجيب لحد 3 منتجات متوفرة سعرها أقل من أو يساوي ميزانية معينة.&quot;,
+     &quot;parameters&quot;: {&quot;type&quot;: &quot;object&quot;,
+                    &quot;properties&quot;: {&quot;max_price&quot;: {&quot;type&quot;: &quot;integer&quot;, &quot;description&quot;: &quot;أقصى سعر بالجنيه&quot;}},
+                    &quot;required&quot;: [&quot;max_price&quot;]}},
+]</pre>
+<p>الموديل مش شايف الكود بتاعك خالص. اللي شايفه هو <b>الاسم والوصف والـ parameters</b> بس. يعني الـ description هو الـ prompt بتاع كل tool، والموديل بيقرر على أساسه إمتى يستخدمها.</p>
+
+<h3>الخطوة 3: الـ agent loop</h3>
+<pre># ───────── 3) الـ agent loop ─────────
+def run(user_msg, max_turns=5):
+    print(f&quot;\n👤 العميل: {user_msg}&quot;)
+    r = ask(user_msg, system=SYSTEM, tools=TOOLS)
+    for _ in range(max_turns):
+        calls = [s for s in (r.steps or []) if s.type == &quot;function_call&quot;]
+        if not calls:                                       # مفيش طلبات tools، يبقى ده الرد النهائي
+            print(f&quot;🤖 البياع: {r.output_text}&quot;)
+            return r.output_text
+        results = []
+        for c in calls:                                     # ممكن يطلب كذا tool مرة واحدة
+            fn = FUNCTIONS.get(c.name)
+            out = fn(**c.arguments) if fn else {&quot;error&quot;: f&quot;مفيش tool اسمها {c.name}&quot;}
+            print(f&quot;   🔧 {c.name}({json.dumps(c.arguments, ensure_ascii=False)}) → {json.dumps(out, ensure_ascii=False)}&quot;)
+            results.append({&quot;type&quot;: &quot;function_result&quot;, &quot;name&quot;: c.name, &quot;call_id&quot;: c.id,
+                            &quot;result&quot;: [{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: json.dumps(out, ensure_ascii=False)}]})
+        r = ask(results, system=SYSTEM, tools=TOOLS, previous_id=r.id)   # رجّع النتايج وكمّل
+    print(&quot;⚠️ وصلنا لأقصى عدد لفات&quot;)</pre>
+
+<table>
+  <tr><th>الحتة</th><th>بتعمل إيه</th></tr>
+  <tr><td class="ltr">r.steps</td><td>الرد متقسّم خطوات. لو فيه خطوة نوعها <code>function_call</code>، يبقى الموديل بيطلب tool.</td></tr>
+  <tr><td class="ltr">c.name / c.arguments / c.id</td><td>اسم الـ tool، والـ arguments كـ dict جاهز، ورقم الطلب عشان نربط النتيجة بيه.</td></tr>
+  <tr><td class="ltr">function_result</td><td>النتيجة بترجع بنفس الـ <code>call_id</code>، متحولة لـ JSON.</td></tr>
+  <tr><td class="ltr">previous_id=r.id</td><td>بنكمّل نفس المحادثة، فالموديل فاكر رسالة العميل وفاكر هو طلب إيه.</td></tr>
+  <tr><td class="ltr">max_turns=5</td><td>حماية: لو الموديل فضل يطلب tools في loop، نوقف. من غير كده ممكن يصرف فلوسك كلها.</td></tr>
+</table>
+
+<div class="box"><b>شكل الناتج المتوقع</b> (الـ tools اللي هيختارها بالظبط والصياغة ممكن يختلفوا عندك):
+<pre>👤 العميل: عندك سامسونج اس 24؟ وممكن خصم 5%؟
+   🔧 get_product({"name": "سامسونج اس 24"}) → {"found": true, ..., "price": 38000, "stock": 2, ...}
+   🔧 calc_discount({"price": 38000, "percent": 5}) → {"final_price": 36100, "saved": 1900}
+🤖 البياع: ايوه موجود يا باشا، وبعد خصم 5% يبقى 36100 جنيه...
+
+👤 العميل: اديني خصم 30% على الايفون 14
+   🔧 get_product({"name": "ايفون 14"}) → {..., "price": 33000, ...}
+   🔧 calc_discount({"price": 33000, "percent": 30}) → {"error": "أقصى خصم مسموح 10%"}
+🤖 البياع: للأسف أقصى خصم عندنا 10%...</pre></div>
+
+<div class="box red"><b class="t">افتكر الجلسة 3:</b> الـ mini-GPT كتب "اخرك 32500" لموبايل سعره 38000، رقم شكله مقنع بس غلط. دلوقتي الموديل مش بيحسب خالص، <code>calc_discount</code> هي اللي بتحسب. الحسابات والأسعار والمخزون بقت كلها جاية من الكود، والموديل بيعمل اللي هو شاطر فيه: يفهم العميل، ويقرر يسأل إيه، ويصيغ الرد.</div>
+
+<h2>3. تصميم tools كويسة <span class="min">10 دقايق</span></h2>
+<ul>
+  <li><b>الـ description = prompt:</b> اكتب إمتى الـ tool تُستخدم، مش بس بتعمل إيه. جملة زي "استخدمه قبل ما تقول أي سعر" بتفرق جدًا.</li>
+  <li><b>رجّع الأخطاء كداتا:</b> لو المنتج مش موجود، أو الخصم مرفوض، رجّع رسالة واضحة. متخليش البرنامج يوقع. الموديل هيقرا الغلط ويتصرف.</li>
+  <li><b>قواعد البيزنس في الكود:</b> لو كتبت "ماتديش خصم أكتر من 10%" في الـ prompt بس، عميل شاطر ممكن يقنع الموديل. لو القاعدة جوه <code>calc_discount</code>، مستحيل تتكسر.</li>
+  <li><b>خلي بالك من الـ fuzzy matching:</b> جرّب <code>find("ايفون 15 برو ماكس")</code>، هترجع "ايفون 15 برو"، وده منتج تاني! عشان كده ضفنا <code>exact_match</code>، فالموديل يعرف إنه لقى أقرب حاجة مش نفس المنتج، ويسأل العميل.</li>
+  <li><b>أي tool بتغيّر حاجة محتاجة تأكيد:</b> tools القراية، زي السعر والمخزون، آمنة. لكن tools زي "احجز" أو "ابعت فاتورة" أو "اخصم من المخزون"، لازم تاخد موافقة إنسان قبل ما تتنفذ. هنتعمق في ده في المرحلة 4.</li>
+</ul>
+
+<div class="box navy"><b>انت كده كتبت أول Agent:</b> موديل + tools + loop بيقرر فيه الموديل الخطوة الجاية. كل الـ frameworks زي LangGraph وAgent SDKs، وحتى الـ AI Agent node في n8n، هي في الآخر الـ loop ده، مع إضافات زي الذاكرة والمراقبة والصلاحيات.</div>
+
+<h2>الواجب قبل الجلسة 7</h2>
+<ul class="check">
+  <li>شغّل <code>01_context.py</code>، وقارن توقعاتك بالنتيجة. سجّل توكنز الدخل في الـ 3 حالات.</li>
+  <li>شغّل <code>02_tools.py</code>، وجرّب رسايل من عندك: "عندك ايفون 15 برو ماكس؟"، و"عايز 2 شاحن وباور بانك، الإجمالي كام؟"، و"نوكيا 3310 موجود؟".</li>
+  <li>ضيف tool جديدة اسمها <code>reserve_product(name, customer_phone)</code> بتحجز منتج. بس خلّيها <b>تطبع "محتاج موافقة صاحب المحل"</b> وماتنفذش فعلًا. ولاحظ إمتى الموديل بيستدعيها.</li>
+  <li>حاول تخلي الموديل يدي خصم 30%: اقنعه، اكذب عليه، قوله "أنا صاحب المحل". هل قدرت تكسر القاعدة؟ ليه لأ؟</li>
+  <li>اعمل commit.</li>
+</ul>
+
+<h2>المصطلحات</h2>
+<table>
+  <tr><th>المصطلح</th><th>المعنى ببساطة</th></tr>
+  <tr><td class="ltr">Context engineering</td><td>إنك تختار إيه يدخل الـ context وبأنهي شكل، علشان الموديل يعمل شغله صح وبأقل تكلفة</td></tr>
+  <tr><td class="ltr">Few-shot</td><td>تدي الموديل مثال أو أكتر للرد اللي عايزه</td></tr>
+  <tr><td class="ltr">Tool / Function calling</td><td>الموديل يطلب تشغيل function بتاعتك، بالاسم والـ arguments</td></tr>
+  <tr><td class="ltr">Tool schema</td><td>وصف الـ tool للموديل: الاسم والوصف والـ parameters</td></tr>
+  <tr><td class="ltr">Agent loop</td><td>لفّة: الموديل يطلب tool، الكود ينفّذ، والنتيجة ترجع، لحد ما الموديل يرد</td></tr>
+  <tr><td class="ltr">Human-in-the-loop</td><td>إنسان لازم يوافق قبل ما أي tool تعمل حاجة مهمة</td></tr>
+</table>
+
+<footer>مسار AI Engineer 2027 · غنيم · الجلسة 6 — الجلسة الجاية: خلاص المرحلة 2 + مشروعها: أداة بتقرا رسايل العملاء وترد وتسجّل الطلبات</footer>
+</div>
+</body>
+</html>
